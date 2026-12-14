@@ -200,13 +200,47 @@ def stage_qa(sid: str) -> dict[str, Any]:
 
 def report(sid: str) -> dict[str, Any]:
     _, record = load_record(sid)
+    explore = record.get("explore")
+    qa = record.get("qa") or {}
     return {
         "session_id": sid, "project": record["project"], "status": record["status"],
         "created_at": record["created_at"],
-        "explore_present": record.get("explore") is not None,
-        "qa_session_id": (record.get("qa") or {}).get("session_id"),
-        "qa_present": record.get("qa") is not None,
+        "explore_present": explore is not None,
+        "explore_result": json.dumps(explore, ensure_ascii=False)[:2800] if explore is not None else None,
+        "qa_session_id": qa.get("session_id"),
+        "qa_present": qa.get("result") is not None,
+        "qa_result": json.dumps(qa.get("result"), ensure_ascii=False)[:2800] if qa.get("result") is not None else None,
     }
+
+
+def evidence(sid: str) -> dict[str, Any]:
+    path, record = load_record(sid)
+    items = [{"name": path.name, "sha256": hashlib.sha256(path.read_bytes()).hexdigest(),
+              "size_bytes": path.stat().st_size}]
+    for name, value in (("explore-result.json", record.get("explore")),
+                        ("qa-result.json", (record.get("qa") or {}).get("result"))):
+        if value is not None:
+            raw = json.dumps(value, ensure_ascii=False, sort_keys=True).encode()
+            items.append({"name": name, "sha256": hashlib.sha256(raw).hexdigest(),
+                          "size_bytes": len(raw)})
+    return {"session_id": sid, "artifacts": items}
+
+
+def abort(sid: str) -> dict[str, Any]:
+    _, record = load_record(sid)
+    stopped = []
+    for target in (sid, (record.get("qa") or {}).get("session_id")):
+        if not target:
+            continue
+        try:
+            oc("POST", f"/session/{urllib.parse.quote(target)}/abort")
+            stopped.append(target)
+        except Exception:
+            pass
+    record["status"] = "abort_requested"
+    path = SESSIONS_DIR / (sid + ".json")
+    path.write_text(json.dumps(record, ensure_ascii=False, indent=2), encoding="utf-8")
+    return {"session_id": sid, "status": record["status"], "abort_requested_for": stopped}
 
 
 def verify_request(headers: Any, body: bytes) -> bool:
