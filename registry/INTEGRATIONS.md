@@ -5,8 +5,12 @@ Only list integrations with their actual status and evidence. Planned does not m
 | Integration ID | Runtime | Intended role | Status | Permission | Last verified | Evidence |
 |---|---|---|---|---|---|---|
 | opencode-local | OpenCode 1.19.6 | Local agent runtime | CONFIGURED_UNVERIFIED | READ_ONLY baseline | 2026-12-14 | Version reported by owner terminal; exact v1.19.6 source inspected; runtime instruction inheritance tests not run. See integrations/opencode/ |
-| rusturisto-telegram-bot | Telegram bot source | Owner interface | SOURCE_REVIEWED_NOT_RUNNING | Read-only source commands; task execution disabled in reviewed source | 2026-12-14 | Source review and earlier process/service checks |
+| rusturisto-telegram-bot | Telegram bot source | Primary owner-facing phone interface; read-only first | SOURCE_REVIEWED_NOT_RUNNING | Read-only source commands; task execution disabled in reviewed source | 2026-12-14 | Historical source review at /root/AI-TEAM/rusturisto-telegram-control/bot.py and earlier process/service checks. Must re-verify current host state before implementation. |
 | external-bots | To be selected | Additional workers | NOT_REGISTERED | NONE | UNKNOWN | No integration evidence |
+
+## Operating direction
+
+Telegram on the owner's phone is the primary user interface. The bot, local host adapter and OpenCode runtime operate on Kali. Termux is not required for the planned control workflow. This is an accepted architecture direction, not proof that the bot or host adapter is currently running.
 
 ## Status vocabulary
 
