@@ -272,7 +272,26 @@ def handle(message: dict[str, Any]) -> None:
                 send(chat_id, "Формат: /report <session_id>")
             else:
                 result = adapter_request("/report", {"session_id": parts[1]})
-                send(chat_id, json.dumps(result, ensure_ascii=False, indent=2)[:3500])
+                metadata = {k: v for k, v in result.items() if k not in ("explore_result", "qa_result")}
+                send(chat_id, "Отчёт тестовой задачи:\\n" + json.dumps(metadata, ensure_ascii=False)[:1800])
+                if result.get("explore_result"):
+                    send(chat_id, "Результат explore:\\n" + str(result["explore_result"])[:3000])
+                if result.get("qa_result"):
+                    send(chat_id, "Результат независимого QA:\\n" + str(result["qa_result"])[:3000])
+        elif command == "/evidence":
+            parts = text.split()
+            if len(parts) != 2:
+                send(chat_id, "Формат: /evidence <session_id>")
+            else:
+                result = adapter_request("/evidence", {"session_id": parts[1]})
+                send(chat_id, "Доказательства и SHA-256:\\n" + json.dumps(result, ensure_ascii=False, indent=2)[:3500])
+        elif command == "/abort":
+            parts = text.split()
+            if len(parts) != 2:
+                send(chat_id, "Формат: /abort <session_id>")
+            else:
+                result = adapter_request("/abort", {"session_id": parts[1]})
+                send(chat_id, json.dumps(result, ensure_ascii=False)[:1500])
         elif command == "/task":
             send(chat_id, "Команда /task выключена. Для разрешённого read-only испытания используй /new_session и /stage_explore.")
         else:
