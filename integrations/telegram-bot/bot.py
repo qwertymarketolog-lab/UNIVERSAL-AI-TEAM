@@ -559,7 +559,7 @@ def main() -> None:
     offset = None
     while True:
         try:
-            params: dict[str, Any] = {"timeout": POLL_TIMEOUT}
+            params: dict[str, Any] = {"timeout": POLL_TIMEOUT, "allowed_updates": ["message", "callback_query"]}
             if offset is not None:
                 params["offset"] = offset
             updates = tg("getUpdates", params, timeout=40)
