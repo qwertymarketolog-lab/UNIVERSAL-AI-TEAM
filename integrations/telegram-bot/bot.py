@@ -89,7 +89,11 @@ def request_json(url: str, data: bytes | None = None, headers: dict[str, str] | 
 def tg(method: str, params: dict[str, Any] | None = None, timeout: int = 40) -> Any:
     if not TOKEN:
         raise RuntimeError("Telegram token is not configured")
-    body = urllib.parse.urlencode(params or {}).encode()
+    form = {
+        key: json.dumps(value, ensure_ascii=False) if isinstance(value, (list, dict)) else value
+        for key, value in (params or {}).items()
+    }
+    body = urllib.parse.urlencode(form).encode()
     result = request_json(TG + method, body, timeout=timeout)
     if not result.get("ok"):
         raise RuntimeError("Telegram API error")
