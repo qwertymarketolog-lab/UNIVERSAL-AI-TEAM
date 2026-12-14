@@ -213,13 +213,13 @@ def help_text() -> str:
         "/health или /status — состояние OpenCode\n"
         "/models — модели\n"
         "/agents — агенты\n"
-        "/sessions — последние сессии\\n"
-        "/new_session [метка] — создать тестовую сессию RUSTURISTO-C1\\n"
-        "/stage_explore <id> — read-only задание explore\\n"
-        "/stage_qa <id> — независимая QA-проверка\\n"
-        "/report <id> — результат тестовой задачи\\n"
-        "/evidence <id> — SHA-256 доказательств\\n"
-        "/abort <id> — запрос остановки тестовой сессии\\n"
+        "/sessions — последние сессии\n"
+        "/new_session [метка] — создать тестовую сессию RUSTURISTO-C1\n"
+        "/stage_explore <id> — read-only задание explore\n"
+        "/stage_qa <id> — независимая QA-проверка\n"
+        "/report <id> — результат тестовой задачи\n"
+        "/evidence <id> — SHA-256 доказательств\n"
+        "/abort <id> — запрос остановки тестовой сессии\n"
         "/task — отключена на этапе настройки"
     )
 
@@ -243,12 +243,18 @@ def handle(message: dict[str, Any]) -> None:
             health = oc("/global/health")
             projects = oc("/project")
             sessions = oc("/session")
+            try:
+                adapter = adapter_health()
+                adapter_state = "доступен" if adapter.get("adapter") == "ok" and adapter.get("opencode") == "ok" else "не готов"
+            except Exception:
+                adapter_state = "недоступен"
             send(
                 chat_id,
                 "OpenCode доступен.\n"
                 f"Версия: {health.get('version', 'неизвестна')}\n"
                 f"Проекты: {len(projects) if isinstance(projects, list) else 'получены'}\n"
-                f"Сессии: {len(sessions) if isinstance(sessions, list) else 'получены'}",
+                f"Сессии: {len(sessions) if isinstance(sessions, list) else 'получены'}\n"
+                f"Host Adapter: {adapter_state}",
             )
         elif command == "/models":
             send(chat_id, model_summary(oc("/provider")))
@@ -259,22 +265,22 @@ def handle(message: dict[str, Any]) -> None:
         elif command in ("/new_session", "/new-session"):
             label = text.partition(" ")[2].strip()[:60] or "telegram-staging"
             result = adapter_request("/sessions", {"project": "RUSTURISTO-C1", "label": label})
-            send(chat_id, "Тестовая сессия создана.\\n"
-                 f"Проект: RUSTURISTO-C1\\nID: {result.get('id', result.get('session_id', 'не получен'))}")
+            send(chat_id, "Тестовая сессия создана.\n"
+                 f"Проект: RUSTURISTO-C1\nID: {result.get('id', result.get('session_id', 'не получен'))}")
         elif command in ("/stage_explore", "/stage-explore"):
             parts = text.split()
             if len(parts) != 2:
                 send(chat_id, "Формат: /stage_explore <session_id>")
             else:
                 result = adapter_request("/stage-explore", {"session_id": parts[1]})
-                send(chat_id, f"Задание explore отправлено.\\nСессия: {result.get('session_id')}\\nСтатус: {result.get('status')}")
+                send(chat_id, f"Задание explore отправлено.\nСессия: {result.get('session_id')}\nСтатус: {result.get('status')}")
         elif command in ("/stage_qa", "/stage-qa"):
             parts = text.split()
             if len(parts) != 2:
                 send(chat_id, "Формат: /stage_qa <session_id>")
             else:
                 result = adapter_request("/stage-qa", {"session_id": parts[1]})
-                send(chat_id, f"Независимая QA-сессия создана.\\nОсновная: {result.get('session_id')}\\nQA: {result.get('qa_session_id')}\\nСтатус: {result.get('status')}")
+                send(chat_id, f"Независимая QA-сессия создана.\nОсновная: {result.get('session_id')}\nQA: {result.get('qa_session_id')}\nСтатус: {result.get('status')}")
         elif command == "/report":
             parts = text.split()
             if len(parts) != 2:
@@ -282,18 +288,18 @@ def handle(message: dict[str, Any]) -> None:
             else:
                 result = adapter_request("/report", {"session_id": parts[1]})
                 metadata = {k: v for k, v in result.items() if k not in ("explore_result", "qa_result")}
-                send(chat_id, "Отчёт тестовой задачи:\\n" + json.dumps(metadata, ensure_ascii=False)[:1800])
+                send(chat_id, "Отчёт тестовой задачи:\n" + json.dumps(metadata, ensure_ascii=False)[:1800])
                 if result.get("explore_result"):
-                    send(chat_id, "Результат explore:\\n" + str(result["explore_result"])[:3000])
+                    send(chat_id, "Результат explore:\n" + str(result["explore_result"])[:3000])
                 if result.get("qa_result"):
-                    send(chat_id, "Результат независимого QA:\\n" + str(result["qa_result"])[:3000])
+                    send(chat_id, "Результат независимого QA:\n" + str(result["qa_result"])[:3000])
         elif command == "/evidence":
             parts = text.split()
             if len(parts) != 2:
                 send(chat_id, "Формат: /evidence <session_id>")
             else:
                 result = adapter_request("/evidence", {"session_id": parts[1]})
-                send(chat_id, "Доказательства и SHA-256:\\n" + json.dumps(result, ensure_ascii=False, indent=2)[:3500])
+                send(chat_id, "Доказательства и SHA-256:\n" + json.dumps(result, ensure_ascii=False, indent=2)[:3500])
         elif command == "/abort":
             parts = text.split()
             if len(parts) != 2:
