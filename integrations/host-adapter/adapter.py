@@ -316,6 +316,10 @@ class Handler(BaseHTTPRequestHandler):
                 result = stage_qa(str(data.get("session_id", "")))
             elif route == "/report":
                 result = report(str(data.get("session_id", "")))
+            elif route == "/evidence":
+                result = evidence(str(data.get("session_id", "")))
+            elif route == "/abort":
+                result = abort(str(data.get("session_id", "")))
             else:
                 self.send_json(404, {"error": "not_found"})
                 return
