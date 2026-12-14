@@ -231,7 +231,16 @@ def handle(message: dict[str, Any]) -> None:
     text = (message.get("text") or "").strip()
     if not text:
         return
+    if _panel_handle_text(message):
+        return
     command = text.split()[0].split("@")[0].lower()
+    if command == "/panel":
+        PANEL_STACKS[chat_id] = ["mn"]
+        try:
+            _panel_send(chat_id, message["from"]["id"], "mn")
+        except Exception as exc:
+            print("Panel open error:", type(exc).__name__, flush=True)
+        return
 
     try:
         if command in ("/start", "/help"):
@@ -319,6 +328,219 @@ def handle(message: dict[str, Any]) -> None:
             pass
 
 
+
+# ---------------------------------------------------------------------------
+# Inline control panel (read-only Phase 1–2; execution remains adapter-gated).
+# ---------------------------------------------------------------------------
+PANEL_TOKENS: dict[str, dict[str, Any]] = {}
+PANEL_STACKS: dict[int, list[str]] = {}
+PANEL_INPUT: set[int] = set()
+PANEL_DRAFTS: dict[int, str] = {}
+PANEL_RATE: dict[int, list[float]] = {}
+PANEL_TOKEN_TTL = 300
+PANEL_RATE_LIMIT = 20
+
+
+def _panel_authorized(user_id: Any, chat: dict[str, Any]) -> bool:
+    return (
+        isinstance(user_id, int)
+        and user_id in ALLOWED_USER_IDS
+        and chat.get("type") == "private"
+        and isinstance(chat.get("id"), int)
+        and chat["id"] in ALLOWED_CHAT_IDS
+    )
+
+
+def _panel_token(user_id: int, chat_id: int, action: str) -> str:
+    now = time.time()
+    for key in [k for k, v in PANEL_TOKENS.items() if v["expires"] <= now]:
+        PANEL_TOKENS.pop(key, None)
+    token = secrets.token_urlsafe(7)
+    PANEL_TOKENS[token] = {
+        "user": user_id, "chat": chat_id, "action": action,
+        "expires": now + PANEL_TOKEN_TTL, "used": False,
+    }
+    return token
+
+
+def _panel_button(label: str, user_id: int, chat_id: int, action: str) -> dict[str, str]:
+    token = _panel_token(user_id, chat_id, action)
+    return {"text": label, "callback_data": "uat:" + token}
+
+
+def _panel_nav(rows: list[list[dict[str, str]]], screen: str,
+               user_id: int, chat_id: int) -> list[list[dict[str, str]]]:
+    nav = []
+    if screen != "mn":
+        nav.append(_panel_button("⬅️ Назад", user_id, chat_id, "back"))
+    nav.append(_panel_button("🔄 Обновить", user_id, chat_id, "refresh:" + screen))
+    rows.append(nav)
+    return rows
+
+
+def _panel_render(screen: str, user_id: int, chat_id: int) -> tuple[str, list[list[dict[str, str]]]]:
+    rows: list[list[dict[str, str]]] = []
+    try:
+        if screen == "mn":
+            title = "🤖 UNIVERSAL-AI-TEAM\nПанель управления\n\nВыберите раздел:"
+            rows = [
+                [_panel_button("📊 Статус системы", user_id, chat_id, "open:st")],
+                [_panel_button("👥 Команда и модели", user_id, chat_id, "open:tm")],
+                [_panel_button("🧵 Активные сессии", user_id, chat_id, "open:ss")],
+                [_panel_button("🆕 Новая задача", user_id, chat_id, "open:nw")],
+                [_panel_button("🎨 Дизайнер", user_id, chat_id, "open:ds")],
+                [_panel_button("📄 Отчёты и результаты", user_id, chat_id, "open:rp")],
+                [_panel_button("🧪 Проверка QA", user_id, chat_id, "open:qa")],
+            ]
+        elif screen == "st":
+            health = oc("/global/health")
+            sessions = oc("/session")
+            version = health.get("version", "неизвестна") if isinstance(health, dict) else "неизвестна"
+            rows = []
+            title = ("📊 Статус системы\n\n"
+                     "OpenCode: 🟢 доступен\n"
+                     f"Версия: {version}\n"
+                     f"Сессии: {len(sessions) if isinstance(sessions, list) else 'н/д'}\n"
+                     "Telegram: 🟢 панель активна\n"
+                     "Режим исполнения: 🔒 read-only")
+        elif screen == "tm":
+            agents = oc("/agent")
+            providers = oc("/provider")
+            title = "👥 Команда и модели\n\n" + agent_summary(agents)[:1800] + "\n\n" + model_summary(providers)[:1300]
+        elif screen == "ss":
+            sessions = oc("/session")
+            title = "🧵 Активные сессии\n\n" + session_summary(sessions)
+        elif screen == "nw":
+            PANEL_INPUT.add(chat_id)
+            title = ("🆕 Новая задача\n\n"
+                     "Отправьте следующим сообщением описание задачи.\n"
+                     "Пока доступен только приём черновика: Host Adapter не предоставляет "
+                     "разрешённый запуск изменяющего Coder.")
+        elif screen == "ds":
+            title = ("🎨 Дизайнер\n\n"
+                     "Режим просмотра. Дизайн-задачи и артефакты появятся здесь, "
+                     "когда источник Designer будет подключён.\n"
+                     "Изменение файлов из этого раздела отключено.")
+        elif screen == "rp":
+            title = ("📄 Отчёты и результаты\n\n"
+                     "Пока нет подключённого источника отчётов.\n"
+                     "История не выдумывается и не подменяется данными OpenCode.")
+        elif screen == "qa":
+            title = ("🧪 Проверка QA\n\n"
+                     "Просмотр результатов независимого QA.\n"
+                     "Новые QA-прогоны из панели пока не запускаются: "
+                     "доступный Host Adapter ограничен read-only/staging операциями.")
+        else:
+            screen = "mn"
+            title, rows = _panel_render(screen, user_id, chat_id)
+    except Exception as exc:
+        print("Panel render error:", type(exc).__name__, flush=True)
+        title = "⚠️ Не удалось загрузить данные.\nПроверьте доступность OpenCode и обновите экран."
+    return title[:3900], _panel_nav(rows, screen, user_id, chat_id)
+
+
+def _panel_send(chat_id: int, user_id: int, screen: str = "mn", message_id: int | None = None) -> None:
+    text, keyboard = _panel_render(screen, user_id, chat_id)
+    markup = json.dumps({"inline_keyboard": keyboard}, ensure_ascii=False)
+    if message_id is None:
+        tg("sendMessage", {"chat_id": chat_id, "text": text, "reply_markup": markup})
+    else:
+        tg("editMessageText", {
+            "chat_id": chat_id, "message_id": message_id,
+            "text": text, "reply_markup": markup,
+        })
+
+
+def _panel_answer(query_id: str, text: str = "") -> None:
+    try:
+        params: dict[str, Any] = {"callback_query_id": query_id}
+        if text:
+            params["text"] = text[:180]
+        tg("answerCallbackQuery", params, timeout=10)
+    except Exception as exc:
+        print("Callback acknowledgement error:", type(exc).__name__, flush=True)
+
+
+def handle_callback(query: dict[str, Any]) -> None:
+    message = query.get("message") or {}
+    chat = message.get("chat") or {}
+    sender = query.get("from") or {}
+    user_id, chat_id = sender.get("id"), chat.get("id")
+    query_id = query.get("id", "")
+    if not _panel_authorized(user_id, chat):
+        _panel_answer(query_id, "Нет доступа")
+        return
+    now = time.time()
+    recent = [t for t in PANEL_RATE.get(user_id, []) if now - t < 60]
+    if len(recent) >= PANEL_RATE_LIMIT:
+        PANEL_RATE[user_id] = recent
+        _panel_answer(query_id, "Слишком часто. Подождите минуту.")
+        return
+    recent.append(now)
+    PANEL_RATE[user_id] = recent
+
+    data = str(query.get("data", ""))
+    if not data.startswith("uat:"):
+        _panel_answer(query_id, "Неизвестная кнопка")
+        return
+    token = data[4:]
+    entry = PANEL_TOKENS.get(token)
+    if not entry or entry["expires"] <= now or entry["used"]:
+        _panel_answer(query_id, "Кнопка устарела")
+        try:
+            stack = PANEL_STACKS.get(chat_id, ["mn"])
+            _panel_send(chat_id, user_id, stack[-1], message.get("message_id"))
+        except Exception:
+            pass
+        return
+    if entry["user"] != user_id or entry["chat"] != chat_id:
+        _panel_answer(query_id, "Нет доступа")
+        return
+    entry["used"] = True
+    action = entry["action"]
+    stack = PANEL_STACKS.setdefault(chat_id, ["mn"])
+    _panel_answer(query_id)
+
+    try:
+        if action.startswith("open:"):
+            screen = action.split(":", 1)[1]
+            if screen not in {"st", "tm", "ss", "nw", "ds", "rp", "qa"}:
+                screen = "mn"
+            if stack[-1] != screen:
+                if len(stack) >= 10:
+                    stack.pop(1)
+                stack.append(screen)
+        elif action == "back":
+            if len(stack) > 1:
+                stack.pop()
+        elif action.startswith("refresh:"):
+            screen = action.split(":", 1)[1]
+            if screen not in {"mn", "st", "tm", "ss", "nw", "ds", "rp", "qa"}:
+                screen = stack[-1]
+        else:
+            screen = stack[-1]
+        _panel_send(chat_id, user_id, screen, message.get("message_id"))
+    except Exception as exc:
+        print("Panel callback error:", type(exc).__name__, flush=True)
+
+
+def _panel_handle_text(message: dict[str, Any]) -> bool:
+    if not is_authorized(message):
+        return False
+    chat_id = message["chat"]["id"]
+    text = (message.get("text") or "").strip()
+    if chat_id not in PANEL_INPUT or not text or text.startswith("/"):
+        return False
+    PANEL_INPUT.discard(chat_id)
+    PANEL_DRAFTS[chat_id] = text[:6000]
+    send(chat_id,
+         "📝 Черновик задачи принят в память текущего процесса.\n"
+         "⚠️ План Lead и подтверждённый запуск Coder пока недоступны: "
+         "текущий Host Adapter не предоставляет безопасный mutating endpoint. "
+         "Ничего не запущено и файлы не изменены.")
+    return True
+
+
 def main() -> None:
     if not TOKEN:
         raise RuntimeError("Telegram token is not configured")
@@ -339,6 +561,9 @@ def main() -> None:
             updates = tg("getUpdates", params, timeout=40)
             for update in updates:
                 offset = update["update_id"] + 1
+                callback = update.get("callback_query")
+                if callback:
+                    handle_callback(callback)
                 message = update.get("message") or update.get("edited_message")
                 if message:
                     handle(message)
