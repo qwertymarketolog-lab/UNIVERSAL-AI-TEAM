@@ -8,7 +8,7 @@ Loopback-only OpenCode staging adapter for the Telegram control plane.
 - `POST /sessions` — create a read-only staging session for allowlisted project `RUSTURISTO-C1`.
 - `POST /stage-explore` — submit one read-only explore task.
 - `POST /stage-qa` — create a separate QA session and independently review explore claims.
-- `POST /report` — return stage metadata.
+- `POST /report` — return stage metadata and agent result excerpts.\n- `POST /evidence` — return SHA-256 hashes of stored evidence records.\n- `POST /abort` — request abort for the explore and QA sessions.
 
 All POST requests require timestamped HMAC-SHA256 authentication and a one-time nonce.
 The server binds only to `127.0.0.1`. There is no shell, command, file-write,
