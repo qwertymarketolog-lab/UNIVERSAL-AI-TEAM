@@ -4,32 +4,47 @@
 
 Центральный управляющий репозиторий для знаний, правил, реестров и координации ИИ-команды по всем проектам и инфраструктуре владельца.
 
-## Назначение
-- Единая точка правды о проектах, репозиториях и среде разработки.
-- Каталог ИИ-агентов, их ролей, моделей и провайдеров.
-- Общие правила безопасной работы с кодом и компьютером.
-- Управление задачами и журналирование архитектурных решений.
-- Подготовка интеграции с Telegram и локальными инструментами.
+## Mandatory entry point for AI
 
-## Структура
-| Каталог | Назначение |
+**Every agent must start with [AI_MANIFEST.md](AI_MANIFEST.md) and [AGENTS.md](AGENTS.md).** The manifest defines authority, permissions, evidence standards, task lifecycle, model routing and completion requirements.
+
+## Structure
+
+| Path | Purpose |
 |---|---|
-| governance/ | Политики, права и порядок изменений |
-| registry/ | Реестры проектов, моделей и инфраструктуры |
-| team/ | Роли и инструкции ИИ-агентов |
-| operations/ | Процессы, Telegram и эксплуатация |
-| decisions/ | Журнал архитектурных решений |
-| tasks/ | Общий список работ |
+| [AI_MANIFEST.md](AI_MANIFEST.md) | Main AI constitution and startup protocol |
+| [AGENTS.md](AGENTS.md) | Mandatory repository-level agent instructions |
+| governance/ | Policies, permissions and evidence standards |
+| registry/ | Project, model and infrastructure registries |
+| team/ | Agent roles and handoff protocol |
+| operations/ | Telegram, control-plane architecture and runbooks |
+| decisions/ | Accepted and proposed architecture decisions |
+| tasks/ | Roadmap, task register and task template |
 
-## Принципы
-1. Этот репозиторий — управляющая документация, а не копия исходников проектов.
-2. Существующие проекты не изменяются без отдельной задачи и согласованного плана.
-3. Никакие пароли, токены, приватные ключи, cookies и дампы секретов не хранятся в Git.
-4. Аудит выполняется бесплатными моделями; реализация и сложная инженерная работа — платными моделями, если это подтверждено актуальным реестром и бюджетом.
-5. Любое действие с риском потери данных, затрат, изменения доступа или воздействия на работающие сервисы требует явного подтверждения владельца.
-6. Все факты о машинах, проектах, моделях и доступах должны иметь источник и дату проверки.
+## Core operating principles
 
-## Текущий статус
-Начальная структура центрального репозитория. Реестры заполняются постепенно после инвентаризации. Непроверенные сведения помечаются как unverified.
+1. This repository governs work; it is not a copy of project source code.
+2. Existing projects are not modified without a separately approved task and scope.
+3. No secrets, credentials, tokens, private keys, cookies or sensitive personal data in Git.
+4. Prefer free/low-cost models for audits; use paid models for approved engineering where justified by current verified registry and budget.
+5. Risky actions require explicit owner approval for the exact target and operation.
+6. Every material fact has a source, timestamp and verification status.
+7. Unknown, inconclusive or conflicting evidence means HOLD for consequential actions.
+8. Completion requires reproducible checks and independently assessed evidence.
 
-См. governance/OPERATING_POLICY.md и registry/PROJECTS.md.
+## Current maturity
+
+The repository now contains the AI manifest, mandatory agent instructions, governance and evidence standards, project/model/host snapshots, team protocol, control-plane target architecture, and implementation roadmap.
+
+**Important:** Documentation and target architecture do not mean the local orchestrator, Telegram control plane or automatic synchronization are already deployed. See [tasks/ROADMAP.md](tasks/ROADMAP.md) for remaining work.
+
+## Key documents
+
+- [Operating policy](governance/OPERATING_POLICY.md)
+- [Evidence standard](governance/EVIDENCE_STANDARD.md)
+- [Project registry](registry/PROJECTS.md)
+- [Models and providers](registry/MODELS_AND_PROVIDERS.md)
+- [Agent protocol](team/AGENT_PROTOCOL.md)
+- [Control plane](operations/CONTROL_PLANE.md)
+- [Roadmap](tasks/ROADMAP.md)
+- [Task template](tasks/TASK_TEMPLATE.md)
