@@ -210,7 +210,13 @@ def help_text() -> str:
         "/health или /status — состояние OpenCode\n"
         "/models — модели\n"
         "/agents — агенты\n"
-        "/sessions — последние сессии\n"
+        "/sessions — последние сессии\\n"
+        "/new_session [метка] — создать тестовую сессию RUSTURISTO-C1\\n"
+        "/stage_explore <id> — read-only задание explore\\n"
+        "/stage_qa <id> — независимая QA-проверка\\n"
+        "/report <id> — результат тестовой задачи\\n"
+        "/evidence <id> — SHA-256 доказательств\\n"
+        "/abort <id> — запрос остановки тестовой сессии\\n"
         "/task — отключена на этапе настройки"
     )
 
