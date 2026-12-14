@@ -7,6 +7,9 @@ intentionally disabled; no shell command is accepted or executed.
 from __future__ import annotations
 
 import base64
+import hashlib
+import hmac
+import secrets
 import json
 import os
 import time
@@ -26,6 +29,8 @@ OPENCODE_ENV_FILE = Path(os.environ.get(
 ))
 OPENCODE = os.environ.get("OPENCODE_URL", "http://127.0.0.1:4096").rstrip("/")
 POLL_TIMEOUT = 25
+ADAPTER_URL = setting("ADAPTER_URL", "http://127.0.0.1:8765").rstrip("/")
+ADAPTER_SECRET = setting("ADAPTER_SECRET")
 
 
 def read_env_file(path: Path) -> dict[str, str]:
@@ -101,6 +106,27 @@ def oc(path: str) -> Any:
         timeout=20,
     )
 
+
+
+def adapter_request(route: str, payload: dict[str, Any] | None = None) -> Any:
+    if not ADAPTER_SECRET or len(ADAPTER_SECRET) < 32:
+        raise RuntimeError("Host Adapter secret is not configured")
+    body = json.dumps(payload or {}, ensure_ascii=False, separators=(",", ":")).encode()
+    timestamp = str(int(time.time()))
+    nonce = secrets.token_urlsafe(18)
+    message = timestamp.encode() + b"." + nonce.encode() + b"." + body
+    signature = hmac.new(ADAPTER_SECRET.encode(), message, hashlib.sha256).hexdigest()
+    headers = {
+        "Content-Type": "application/json",
+        "X-Adapter-Timestamp": timestamp,
+        "X-Adapter-Nonce": nonce,
+        "X-Adapter-Signature": signature,
+    }
+    return request_json(ADAPTER_URL + route, body, headers=headers, timeout=180)
+
+
+def adapter_health() -> Any:
+    return request_json(ADAPTER_URL + "/health", timeout=10)
 
 def send(chat_id: int, text: str) -> None:
     tg("sendMessage", {"chat_id": chat_id, "text": text[:4000]})
@@ -221,8 +247,34 @@ def handle(message: dict[str, Any]) -> None:
             send(chat_id, agent_summary(oc("/agent")))
         elif command == "/sessions":
             send(chat_id, session_summary(oc("/session")))
+        elif command in ("/new_session", "/new-session"):
+            label = text.partition(" ")[2].strip()[:60] or "telegram-staging"
+            result = adapter_request("/sessions", {"project": "RUSTURISTO-C1", "label": label})
+            send(chat_id, "Тестовая сессия создана.\\n"
+                 f"Проект: RUSTURISTO-C1\\nID: {result.get('id', result.get('session_id', 'не получен'))}")
+        elif command in ("/stage_explore", "/stage-explore"):
+            parts = text.split()
+            if len(parts) != 2:
+                send(chat_id, "Формат: /stage_explore <session_id>")
+            else:
+                result = adapter_request("/stage-explore", {"session_id": parts[1]})
+                send(chat_id, f"Задание explore отправлено.\\nСессия: {result.get('session_id')}\\nСтатус: {result.get('status')}")
+        elif command in ("/stage_qa", "/stage-qa"):
+            parts = text.split()
+            if len(parts) != 2:
+                send(chat_id, "Формат: /stage_qa <session_id>")
+            else:
+                result = adapter_request("/stage-qa", {"session_id": parts[1]})
+                send(chat_id, f"Независимая QA-сессия создана.\\nОсновная: {result.get('session_id')}\\nQA: {result.get('qa_session_id')}\\nСтатус: {result.get('status')}")
+        elif command == "/report":
+            parts = text.split()
+            if len(parts) != 2:
+                send(chat_id, "Формат: /report <session_id>")
+            else:
+                result = adapter_request("/report", {"session_id": parts[1]})
+                send(chat_id, json.dumps(result, ensure_ascii=False, indent=2)[:3500])
         elif command == "/task":
-            send(chat_id, "Передача задач выключена на этапе настройки. Команда не вызывает адаптер.")
+            send(chat_id, "Команда /task выключена. Для разрешённого read-only испытания используй /new_session и /stage_explore.")
         else:
             send(chat_id, "Неизвестная команда. Напиши /help")
     except Exception as exc:
