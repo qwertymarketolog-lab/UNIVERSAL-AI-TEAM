@@ -34,7 +34,7 @@ A correct answer without proof of loaded sources is INCONCLUSIVE, not PASS.
 
 ## Test B — child agent
 
-1. From a fresh primary session that passed Test A, delegate the exact prompt in `SUBAGENT_TEST_PROMPT.md) to a real child agent using the runtime's normal task/subagent mechanism.
+1. From a fresh primary session that passed Test A, delegate the exact prompt in `SUBAGENT_TEST_PROMPT.md` to a real child agent using the runtime's normal task/subagent mechanism.
 2. Do not copy the manifest or answers into the child prompt.
 3. Require the child to report the same policy facts and its own instruction sources.
 4. Capture parent and child session/message identifiers, agent name, model ID, timestamp/timezone and evidence.
