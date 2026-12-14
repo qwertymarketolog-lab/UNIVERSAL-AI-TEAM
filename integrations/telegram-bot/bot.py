@@ -220,6 +220,7 @@ def help_text() -> str:
         "/report <id> — результат тестовой задачи\n"
         "/evidence <id> — SHA-256 доказательств\n"
         "/abort <id> — запрос остановки тестовой сессии\n"
+        "/panel — открыть inline-панель\n"
         "/task — отключена на этапе настройки"
     )
 
@@ -235,6 +236,7 @@ def handle(message: dict[str, Any]) -> None:
         return
     command = text.split()[0].split("@")[0].lower()
     if command == "/panel":
+        PANEL_INPUT.discard(chat_id)
         PANEL_STACKS[chat_id] = ["mn"]
         try:
             _panel_send(chat_id, message["from"]["id"], "mn")
@@ -513,6 +515,8 @@ def handle_callback(query: dict[str, Any]) -> None:
         elif action == "back":
             if len(stack) > 1:
                 stack.pop()
+            if stack[-1] != "nw":
+                PANEL_INPUT.discard(chat_id)
         elif action.startswith("refresh:"):
             screen = action.split(":", 1)[1]
             if screen not in {"mn", "st", "tm", "ss", "nw", "ds", "rp", "qa"}:
