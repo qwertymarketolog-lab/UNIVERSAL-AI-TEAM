@@ -1,0 +1,24 @@
+[Unit]
+Description=UNIVERSAL-AI-TEAM local Host Adapter
+After=network.target
+
+[Service]
+Type=simple
+User=root
+Group=root
+Environment=ADAPTER_PORT=8765
+Environment=ADAPTER_ENV_FILE=/root/.config/rusturisto/adapter.env
+Environment=OPENCODE_ENV_FILE=/root/.config/opencode/server.env
+Environment=ADAPTER_SESSIONS_DIR=/var/lib/universal-ai-team/sessions
+ExecStart=/usr/bin/python3 /opt/universal-ai-team/host_adapter/adapter.py
+Restart=on-failure
+RestartSec=3
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=read-only
+ProtectSystem=strict
+ReadWritePaths=/var/lib/universal-ai-team
+
+[Install]
+WantedBy=multi-user.target
