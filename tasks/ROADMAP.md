@@ -1,6 +1,6 @@
 # UNIVERSAL-AI-TEAM Roadmap
 
-Status: proposed baseline. Items are not complete until evidence is linked.
+Status: accepted direction with staged implementation. Items are not complete until evidence is linked.
 
 ## Phase 0 — Governance foundation
 - [x] Create central repository and initial governance structure.
@@ -13,11 +13,34 @@ Status: proposed baseline. Items are not complete until evidence is linked.
 - [x] Create integration registry and profile template.
 - [x] Inspect OpenCode 1.19.6 tagged source for global/project/configured instruction loading and shared primary/subagent prompt assembly.
 - [x] Add version-specific integration guide, non-applied config/bootstrap examples, and fresh-session/child-agent test protocol under integrations/opencode/.
-- [ ] Verify actual OpenCode agents consume the central instructions on the owner host.
+- [x] Record Telegram-first owner-interface decision (ADR-0010).
 
-## Phase 1 — Knowledge completeness
+## Phase 1 — Host and Telegram read-only foundation
+- [ ] Recheck Kali host reachability and current bot source, process and service state.
+- [ ] Recheck OpenCode executable/version, API listener and current agent/model configuration without exposing secrets.
+- [ ] Verify Telegram private-chat and user allowlists; preserve token secrecy.
+- [ ] Decide and document supervised bot lifecycle; do not start or install services without approval.
+- [ ] Validate read-only commands end to end: help, status, projects, models, agents and sessions/tasks where supported.
+- [ ] Include health freshness, source labels and safe error states.
+- [ ] Add a secret-free audit log, rate limits, bounded retries and safe stop.
+- [ ] Prove the bot can reach only the intended local adapter/API.
+
+## Phase 2 — Shared knowledge and task intake
+- [ ] Make the central manifest the actual agent entry point and prove fresh-session plus child-agent instruction loading.
+- [ ] Define canonical task backend and machine-readable task/approval/evidence schemas.
+- [ ] Connect Telegram task intake to the canonical task backend; do not create a parallel task database.
+- [ ] Resolve project context by registered project ID and verify repository/branch/worktree before execution.
+- [ ] Return a plan preview with scope, agents, model/cost plan, risks and acceptance criteria.
+
+## Phase 3 — Approval-bound execution
+- [ ] Implement exact-action approval with expiry, one-time nonce and replay protection.
+- [ ] Implement a narrow allowlisted host adapter; no arbitrary shell and no unrestricted root.
+- [ ] Add isolated workspaces, write-boundary enforcement, idempotency, timeout and cancellation.
+- [ ] Add independent QA, evidence-backed closure and Telegram reports.
+- [ ] Run controlled tests only after explicit owner approval of each mutating capability.
+
+## Phase 4 — Knowledge completeness and continuous maintenance
 - [ ] Complete project-specific context packs and verified integration profiles.
-- [ ] Decide canonical task backend and define machine-readable task/approval/evidence schemas.
 - [ ] Register every active project, repository, branch, worktree and environment.
 - [ ] Record project instructions, build/test commands and deployment boundaries.
 - [ ] Inventory host OS, hardware, storage, network, containers, services, backups and restore evidence.
@@ -25,56 +48,24 @@ Status: proposed baseline. Items are not complete until evidence is linked.
 - [ ] Define data classification and access boundaries per project.
 - [ ] Create project runbook and ADR indexes.
 - [ ] Add freshness, owner, source and verification status to operational records.
+- [ ] Define scheduled inventory refresh with reviewable diffs, stale-evidence detection and periodic governance review.
 
-## Phase 2 — Task and evidence operations
-- [ ] Define task IDs, state transitions and owner approval records.
-- [ ] Decide GitHub Issues versus repository task files as canonical tracking.
-- [ ] Create task/evidence templates.
-- [ ] Add stale-evidence detection and HOLD behavior.
-- [ ] Define independent QA and release gates.
+## Phone workflow decision
 
-## Phase 3 — Local runtime integration
-- [ ] Reconcile OpenCode executable, config, models and agents.
-- [ ] Select and document supervised service lifecycle.
-- [ ] Implement read-only health/status adapter.
-- [ ] Validate API auth, bind address and network exposure.
-- [ ] Add logs, restart policy, resource limits and safe stop.
-- [ ] Verify runtime consumes central manifest and project instructions.
-
-## Phase 4 — Telegram read-only control plane
-- [ ] Preserve allowlist and private-chat enforcement.
-- [ ] Add help, status, projects, models, agents and tasks commands.
-- [ ] Add health freshness timestamps and source labels.
-- [ ] Add audit log without secrets.
-- [ ] Add rate limits, bounded retries and safe stop.
-- [ ] Test read-only behavior end to end.
-
-## Phase 5 — Approved task execution
-- [ ] Implement task intake and plan preview.
-- [ ] Implement exact-action approval with expiry and replay protection.
-- [ ] Implement narrow allowlisted executor; no arbitrary shell.
-- [ ] Implement idempotency, timeout, cancellation and audit trail.
-- [ ] Add isolated workspaces and write-boundary enforcement.
-- [ ] Add independent QA and evidence-backed closure.
-- [ ] Run controlled tests with explicit owner approval.
-
-## Phase 6 — Continuous knowledge maintenance
-- [ ] Define scheduled inventory refresh with reviewable diffs.
-- [ ] Detect stale model, service and project records.
-- [ ] Produce summaries only from verified evidence.
-- [ ] Add backup/restore verification and incident records.
-- [ ] Establish periodic governance and permission review.
+The owner's phone uses the Telegram app as the primary interface. **Termux setup and package installation are not part of the required path.** The bot, local adapter and OpenCode runtime are hosted on Kali; the host must be online for live execution. Termux may be considered later only for a separately justified mobile-local use case.
 
 ## Immediate next task
-TASK-001 — Make the central manifest the actual agent entry point.
 
-Objective: verify how OpenCode 1.19.6 loads repository-level AGENTS.md, global instructions and agent configuration; then propose the smallest safe integration so every agent reads AI_MANIFEST.md before work.
+TASK-002 — Re-verify the existing Kali Telegram bot and OpenCode runtime, read-only.
 
-Permission: READ_ONLY research and local inspection. No config writes, service starts, installs or project modifications without separate owner approval.
+Objective: establish the current host-side baseline before changing code or services.
+
+Permission: READ_ONLY inspection only. No package installation, config writes, token display, bot/service start, network exposure or project modifications.
 
 Acceptance:
-- Exact instruction-loading behavior is supported by version-matched evidence or reproduced locally.
-- Effective instruction precedence is documented.
-- A test proves a fresh session sees the central manifest.
-- No secret values are collected.
-- Any proposed write is presented for approval before execution.
+- Current bot source path, version/hash and relevant command handlers recorded without secrets.
+- Current bot process/service state checked.
+- Telegram allowlist/private-chat controls inspected without printing IDs or tokens.
+- OpenCode version, listener/bind address and agent/model inventory checked without printing credentials.
+- Findings classified with timestamp and evidence; unresolved items remain UNKNOWN/HOLD.
+- Proposed implementation diff and required approvals presented before any host write.
