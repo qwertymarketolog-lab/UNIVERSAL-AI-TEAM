@@ -449,32 +449,32 @@ def _panel_render(screen: str, user_id: int, chat_id: int) -> tuple[str, list[li
                      "разрешённый запуск изменяющего Coder.")
         elif screen == "ds":
             agents = oc("/agent")
-            title = ("🎨 Дизайнер — конфигурация OpenCode\\n\\n"
+            title = ("🎨 Дизайнер — конфигурация OpenCode\n\n"
                      + agent_detail_summary(agents, "designer")
-                     + "\\n\\nИсточник: OpenCode /agent. Это профиль агента, "
+                     + "\n\nИсточник: OpenCode /agent. Это профиль агента, "
                      "не отчёт о выполненных дизайн-задачах.")
         elif screen == "rp":
             sessions = oc("/session")
-            title = ("📄 Отчёты и результаты\\n\\n"
-                     "Доступная фактическая активность OpenCode:\\n"
+            title = ("📄 Отчёты и результаты\n\n"
+                     "Доступная фактическая активность OpenCode:\n"
                      + session_summary(sessions)
-                     + "\\n\\nОтдельный источник формальных отчётов и артефактов "
+                     + "\n\nОтдельный источник формальных отчётов и артефактов "
                      "в текущей интеграции не подключён.")
         elif screen == "qa":
             agents = oc("/agent")
             sessions = oc("/session")
-            title = ("🧪 Проверка QA — конфигурация и активность\\n\\n"
+            title = ("🧪 Проверка QA — конфигурация и активность\n\n"
                      + agent_detail_summary(agents, "qa")
-                     + "\\n\\nПоследние сессии OpenCode (не помечены как QA-прогоны):\\n"
+                     + "\n\nПоследние сессии OpenCode (не помечены как QA-прогоны):\n"
                      + session_summary(sessions)
-                     + "\\n\\nВердикты и история QA-прогонов отдельным API "
+                     + "\n\nВердикты и история QA-прогонов отдельным API "
                      "пока не предоставляются; новые проверки не запускаются.")
         else:
             screen = "mn"
             title, rows = _panel_render(screen, user_id, chat_id)
     except Exception as exc:
         print("Panel render error:", type(exc).__name__, flush=True)
-        title = "⚠️ Не удалось загрузить данные.\\nПричина: " + panel_error_detail(exc)
+        title = "⚠️ Не удалось загрузить данные.\nПричина: " + panel_error_detail(exc)
     return title[:3900], _panel_nav(rows, screen, user_id, chat_id)
 
 
