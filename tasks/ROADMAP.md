@@ -11,7 +11,9 @@ Status: proposed baseline. Items are not complete until evidence is linked.
 - [x] Define product vision and system architecture.
 - [x] Publish common instructions for all AI bots and runtime integration contract.
 - [x] Create integration registry and profile template.
-- [ ] Verify actual OpenCode agents consume the central instructions.
+- [x] Inspect OpenCode 1.19.6 tagged source for global/project/configured instruction loading and shared primary/subagent prompt assembly.
+- [x] Add version-specific integration guide, non-applied config/bootstrap examples, and fresh-session/child-agent test protocol under integrations/opencode/.
+- [ ] Verify actual OpenCode agents consume the central instructions on the owner host.
 
 ## Phase 1 — Knowledge completeness
 - [ ] Complete project-specific context packs and verified integration profiles.
