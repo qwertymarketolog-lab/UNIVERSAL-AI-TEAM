@@ -1,0 +1,22 @@
+# AI Integrations Registry
+
+Only list integrations with their actual status and evidence. Planned does not mean operational.
+
+| Integration ID | Runtime | Intended role | Status | Permission | Last verified | Evidence |
+|---|---|---|---|---|---|---|
+| opencode-local | OpenCode 1.19.6 | Local agent runtime | CONFIGURED_UNVERIFIED | READ_ONLY baseline | 2026-12-14 | Terminal-reported version; instruction loading and runtime health not proven |
+| rusturisto-telegram-bot | Telegram bot source | Owner interface | SOURCE_REVIEWED_NOT_RUNNING | Read-only source commands; task execution disabled in reviewed source | 2026-12-14 | Source review and earlier process/service checks |
+| external-bots | To be selected | Additional workers | NOT_REGISTERED | NONE | UNKNOWN | No integration evidence |
+
+## Status vocabulary
+
+- PROPOSED: design only.
+- CONFIGURED_UNVERIFIED: configuration/source exists; end-to-end behavior not proven.
+- SOURCE_REVIEWED_NOT_RUNNING: source inspected; no runtime proof.
+- READY_READ_ONLY: end-to-end read-only workflow independently tested.
+- APPROVAL_REQUIRED: mutating capability exists but requires owner approval.
+- ACTIVE_VERIFIED: current evidence proves intended operation.
+- DISABLED: deliberately disabled.
+- BLOCKED / HOLD: unresolved issue prevents safe use.
+
+Each integration must have a completed integrations/INTEGRATION_PROFILE_TEMPLATE.md profile before enabling it.
