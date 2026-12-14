@@ -184,6 +184,31 @@ def agent_summary(data: Any) -> str:
     return "\n".join(lines)[:3500]
 
 
+def agent_detail_summary(data: Any, agent_name: str) -> str:
+    if not isinstance(data, list):
+        return "Формат списка агентов изменился."
+    matches = [
+        item for item in data
+        if isinstance(item, dict)
+        and str(item.get("name", "")).lower() == agent_name.lower()
+    ]
+    if not matches:
+        return f"Агент {agent_name} не найден в текущей конфигурации OpenCode."
+    return agent_summary(matches)
+
+
+def panel_error_detail(exc: Exception) -> str:
+    if isinstance(exc, urllib.error.HTTPError):
+        return f"HTTP {exc.code}: сервер отклонил запрос."
+    if isinstance(exc, urllib.error.URLError):
+        return "Сетевая ошибка при обращении к OpenCode."
+    if isinstance(exc, TimeoutError):
+        return "Истекло время ожидания ответа OpenCode."
+    if isinstance(exc, RuntimeError):
+        return str(exc)[:180]
+    return f"Неожиданная ошибка ({type(exc).__name__})."
+
+
 def session_summary(data: Any) -> str:
     if not isinstance(data, list):
         return "Формат списка сессий изменился."
@@ -423,25 +448,33 @@ def _panel_render(screen: str, user_id: int, chat_id: int) -> tuple[str, list[li
                      "Пока доступен только приём черновика: Host Adapter не предоставляет "
                      "разрешённый запуск изменяющего Coder.")
         elif screen == "ds":
-            title = ("🎨 Дизайнер\n\n"
-                     "Режим просмотра. Дизайн-задачи и артефакты появятся здесь, "
-                     "когда источник Designer будет подключён.\n"
-                     "Изменение файлов из этого раздела отключено.")
+            agents = oc("/agent")
+            title = ("🎨 Дизайнер — конфигурация OpenCode\\n\\n"
+                     + agent_detail_summary(agents, "designer")
+                     + "\\n\\nИсточник: OpenCode /agent. Это профиль агента, "
+                     "не отчёт о выполненных дизайн-задачах.")
         elif screen == "rp":
-            title = ("📄 Отчёты и результаты\n\n"
-                     "Пока нет подключённого источника отчётов.\n"
-                     "История не выдумывается и не подменяется данными OpenCode.")
+            sessions = oc("/session")
+            title = ("📄 Отчёты и результаты\\n\\n"
+                     "Доступная фактическая активность OpenCode:\\n"
+                     + session_summary(sessions)
+                     + "\\n\\nОтдельный источник формальных отчётов и артефактов "
+                     "в текущей интеграции не подключён.")
         elif screen == "qa":
-            title = ("🧪 Проверка QA\n\n"
-                     "Просмотр результатов независимого QA.\n"
-                     "Новые QA-прогоны из панели пока не запускаются: "
-                     "доступный Host Adapter ограничен read-only/staging операциями.")
+            agents = oc("/agent")
+            sessions = oc("/session")
+            title = ("🧪 Проверка QA — конфигурация и активность\\n\\n"
+                     + agent_detail_summary(agents, "qa")
+                     + "\\n\\nПоследние сессии OpenCode (не помечены как QA-прогоны):\\n"
+                     + session_summary(sessions)
+                     + "\\n\\nВердикты и история QA-прогонов отдельным API "
+                     "пока не предоставляются; новые проверки не запускаются.")
         else:
             screen = "mn"
             title, rows = _panel_render(screen, user_id, chat_id)
     except Exception as exc:
         print("Panel render error:", type(exc).__name__, flush=True)
-        title = "⚠️ Не удалось загрузить данные.\nПроверьте доступность OpenCode и обновите экран."
+        title = "⚠️ Не удалось загрузить данные.\\nПричина: " + panel_error_detail(exc)
     return title[:3900], _panel_nav(rows, screen, user_id, chat_id)
 
 
@@ -519,7 +552,8 @@ def handle_callback(query: dict[str, Any]) -> None:
         elif action == "back":
             if len(stack) > 1:
                 stack.pop()
-            if stack[-1] != "nw":
+            screen = stack[-1]
+            if screen != "nw":
                 PANEL_INPUT.discard(chat_id)
         elif action.startswith("refresh:"):
             screen = action.split(":", 1)[1]
