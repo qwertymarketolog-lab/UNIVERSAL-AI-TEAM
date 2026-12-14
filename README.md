@@ -13,6 +13,11 @@
 | Path | Purpose |
 |---|---|
 | [AI_MANIFEST.md](AI_MANIFEST.md) | Main AI constitution and startup protocol |
+| [PRODUCT_VISION.md](PRODUCT_VISION.md) | What the universal system is being built to do |
+| [prompts/UNIVERSAL_AGENT_INSTRUCTIONS.md](prompts/UNIVERSAL_AGENT_INSTRUCTIONS.md) | Common instructions for every connected AI bot |
+| [architecture/SYSTEM_ARCHITECTURE.md](architecture/SYSTEM_ARCHITECTURE.md) | System layers, data flow and security boundaries |
+| [integrations/](integrations/) | Onboarding contract and profiles for each AI runtime |
+| [registry/INTEGRATIONS.md](registry/INTEGRATIONS.md) | Status of connected runtimes and bots |
 | [AGENTS.md](AGENTS.md) | Mandatory repository-level agent instructions |
 | governance/ | Policies, permissions and evidence standards |
 | registry/ | Project, model and infrastructure registries |
