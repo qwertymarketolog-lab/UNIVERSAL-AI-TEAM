@@ -29,8 +29,6 @@ OPENCODE_ENV_FILE = Path(os.environ.get(
 ))
 OPENCODE = os.environ.get("OPENCODE_URL", "http://127.0.0.1:4096").rstrip("/")
 POLL_TIMEOUT = 25
-ADAPTER_URL = setting("ADAPTER_URL", "http://127.0.0.1:8765").rstrip("/")
-ADAPTER_ENV_FILE = Path(os.environ.get("ADAPTER_ENV_FILE", "/root/.config/rusturisto/adapter.env"))\nADAPTER_SECRET = read_env_file(ADAPTER_ENV_FILE).get("ADAPTER_SECRET", os.environ.get("ADAPTER_SECRET", ""))
 
 
 def read_env_file(path: Path) -> dict[str, str]:
@@ -49,6 +47,11 @@ def read_env_file(path: Path) -> dict[str, str]:
 
 def setting(name: str, default: str = "") -> str:
     return os.environ.get(name, read_env_file(ENV_FILE).get(name, default))
+
+
+ADAPTER_URL = setting("ADAPTER_URL", "http://127.0.0.1:8765").rstrip("/")
+ADAPTER_ENV_FILE = Path(os.environ.get("ADAPTER_ENV_FILE", "/root/.config/rusturisto/adapter.env"))
+ADAPTER_SECRET = read_env_file(ADAPTER_ENV_FILE).get("ADAPTER_SECRET", os.environ.get("ADAPTER_SECRET", ""))
 
 
 def parse_ids(value: str) -> set[int]:
