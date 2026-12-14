@@ -464,31 +464,33 @@ def _panel_answer(query_id: str, text: str = "") -> None:
 
 
 def handle_callback(query: dict[str, Any]) -> None:
+    # Acknowledge immediately so Telegram never leaves the button spinner active
+    # while authorization, token validation, or screen rendering is running.
+    query_id = query.get("id", "")
+    if query_id:
+        _panel_answer(query_id)
+    print("Telegram callback received.", flush=True)
+
     message = query.get("message") or {}
     chat = message.get("chat") or {}
     sender = query.get("from") or {}
     user_id, chat_id = sender.get("id"), chat.get("id")
-    query_id = query.get("id", "")
     if not _panel_authorized(user_id, chat):
-        _panel_answer(query_id, "Нет доступа")
         return
     now = time.time()
     recent = [t for t in PANEL_RATE.get(user_id, []) if now - t < 60]
     if len(recent) >= PANEL_RATE_LIMIT:
         PANEL_RATE[user_id] = recent
-        _panel_answer(query_id, "Слишком часто. Подождите минуту.")
         return
     recent.append(now)
     PANEL_RATE[user_id] = recent
 
     data = str(query.get("data", ""))
     if not data.startswith("uat:"):
-        _panel_answer(query_id, "Неизвестная кнопка")
         return
     token = data[4:]
     entry = PANEL_TOKENS.get(token)
     if not entry or entry["expires"] <= now or entry["used"]:
-        _panel_answer(query_id, "Кнопка устарела")
         try:
             stack = PANEL_STACKS.get(chat_id, ["mn"])
             _panel_send(chat_id, user_id, stack[-1], message.get("message_id"))
@@ -496,12 +498,10 @@ def handle_callback(query: dict[str, Any]) -> None:
             pass
         return
     if entry["user"] != user_id or entry["chat"] != chat_id:
-        _panel_answer(query_id, "Нет доступа")
         return
     entry["used"] = True
     action = entry["action"]
     stack = PANEL_STACKS.setdefault(chat_id, ["mn"])
-    _panel_answer(query_id)
 
     try:
         if action.startswith("open:"):
