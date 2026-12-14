@@ -8,9 +8,14 @@ Status: proposed baseline. Items are not complete until evidence is linked.
 - [x] Add AI Manifest and mandatory agent entry instructions.
 - [x] Define evidence standard and agent handoff protocol.
 - [x] Define control-plane target architecture.
+- [x] Define product vision and system architecture.
+- [x] Publish common instructions for all AI bots and runtime integration contract.
+- [x] Create integration registry and profile template.
 - [ ] Verify actual OpenCode agents consume the central instructions.
 
 ## Phase 1 — Knowledge completeness
+- [ ] Complete project-specific context packs and verified integration profiles.
+- [ ] Decide canonical task backend and define machine-readable task/approval/evidence schemas.
 - [ ] Register every active project, repository, branch, worktree and environment.
 - [ ] Record project instructions, build/test commands and deployment boundaries.
 - [ ] Inventory host OS, hardware, storage, network, containers, services, backups and restore evidence.
