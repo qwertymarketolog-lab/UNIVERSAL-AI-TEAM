@@ -1,0 +1,36 @@
+name: Six-Level Model Routing
+
+on:
+  push:
+    branches:
+      - feat/six-level-model-routing
+    paths:
+      - "config/model-routing.json"
+      - "integrations/opencode/model_selection.py"
+      - "tests/opencode/test_model_selection.py"
+      - ".github/workflows/six-level-model-routing.yml"
+  pull_request:
+    paths:
+      - "config/model-routing.json"
+      - "integrations/opencode/model_selection.py"
+      - "tests/opencode/test_model_selection.py"
+      - ".github/workflows/six-level-model-routing.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  routing-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Validate routing JSON
+        run: python -m json.tool config/model-routing.json > /dev/null
+      - name: Compile selector
+        run: python -m py_compile integrations/opencode/model_selection.py
+      - name: Run routing tests
+        run: python -m unittest discover -s tests/opencode -p 'test_model_selection.py' -v
