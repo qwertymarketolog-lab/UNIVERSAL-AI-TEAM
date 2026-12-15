@@ -1,0 +1,334 @@
+# UNIVERSAL-AI-TEAM — конфигурация шести команд
+# Этап 2 из 6. Проектная конфигурация; не означает, что runtime уже подключён.
+# Дата: 2026-12-15
+# Все model_id взяты из реестра registry/ЕДИНЫЙ_РЕЕСТР_МОДЕЛЕЙ.md.
+# Статус всех назначений до тестирования: UNVERIFIED.
+
+version: 1
+status: PROPOSED
+language: ru
+interface: telegram
+execution_mode: approval_gated
+
+global_policy:
+  model_selection:
+    prefer_free_opencode: true
+    paid_provider: beget
+    paid_escalation_requires_budget: true
+    automatic_paid_fallback: false
+    unknown_price_action: HOLD
+    unavailable_model_action: HOLD
+    model_failure_retries: 1
+    retry_same_paid_call_without_approval: false
+  cost_control:
+    currency: RUB
+    require_task_budget_for_paid_calls: true
+    require_session_budget_for_paid_calls: true
+    auto_top_up: false
+    auto_charge: false
+    stop_on_budget_exceeded: true
+    stop_on_balance_or_price_uncertainty: true
+  permissions:
+    default: [READ, ANALYZE, PLAN]
+    file_write_requires_scope_approval: true
+    git_commit_requires_separate_approval: true
+    git_push_requires_separate_approval: true
+    merge_requires_separate_approval: true
+    production_changes_require_explicit_approval: true
+    destructive_actions_default: DENY
+    unrestricted_shell: DENY
+    external_directory_access: DENY
+  verification:
+    independent_qa_required_for_code_changes: true
+    independent_audit_required_for_expert_and_above: true
+    executor_may_not_self_approve: true
+    missing_evidence_status: HOLD
+  runtime_status:
+    roles_default: NOT_CONNECTED
+    model_assignments_default: UNVERIFIED
+    telegram_buttons_default: NOT_CONNECTED
+
+# Состав команд не означает одновременный запуск всех перечисленных ролей.
+# Lead координирует задачу; специалисты вызываются только по необходимости.
+teams:
+  simple:
+    name_ru: "БЫСТРАЯ"
+    level: 1
+    complexity: Simple
+    purpose: "Короткие задачи с низким риском, ответы, классификация, простые планы."
+    activation:
+      risk: LOW
+      multi_component: false
+      production_impact: false
+    roles:
+      - role: Lead
+        model_primary: opencode/big-pickle
+        model_fallback: opencode/mimo-v2.6-flash-free
+        responsibility: "Уточнить задачу, проверить результат, сформировать ответ."
+      - role: Assistant
+        model_primary: opencode/mimo-v2.6-flash-free
+        model_fallback: opencode/big-pickle
+        responsibility: "Выполнить простую текстовую или аналитическую подзадачу."
+    workflow: [Lead_intake, Assistant_execute, Lead_review, Telegram_result]
+    paid_escalation:
+      allowed: false
+      action: "HOLD и предложить повышение уровня/отдельное согласование бюджета."
+
+  standard:
+    name_ru: "РАЗРАБОТКА"
+    level: 2
+    complexity: Standard
+    purpose: "Локальные изменения кода с ясными требованиями и проверяемым результатом."
+    activation:
+      risk: LOW
+      multi_component: false
+      production_impact: false
+    roles:
+      - role: Lead
+        model_primary: opencode/deepseek-v4.1-flash-free
+        model_fallback: opencode/big-pickle
+        responsibility: "Декомпозиция, scope, критерии приёмки и итог."
+      - role: Coder
+        model_primary: opencode/deepseek-v4.1-flash-free
+        model_fallback: opencode/flint-v1.1-free
+        responsibility: "Изменять только явно разрешённые файлы и готовить тесты."
+      - role: QA
+        model_primary: opencode/flint-v1.1-free
+        model_fallback: opencode/mimo-v2.6-flash-free
+        responsibility: "Независимо проверить diff, критерии и тесты; не выполнять запись в исходники."
+    workflow: [Lead_plan, Coder_implement, QA_verify, Lead_accept_or_hold, Telegram_result]
+    paid_escalation:
+      allowed: true
+      provider: beget
+      candidates: [beget/deepseek-v4-pro-0813, beget/gpt-6.2-sol]
+      trigger: "Бесплатная модель не справилась; платный бюджет задачи явно разрешён."
+      approval_required: true
+
+  advanced:
+    name_ru: "ИНТЕГРАЦИЯ"
+    level: 3
+    complexity: Advanced
+    purpose: "Несколько компонентов, API, интеграции и межмодульные контракты."
+    activation:
+      risk: MEDIUM
+      multi_component: true
+      external_integration: true
+      production_impact: false
+    roles:
+      - role: Lead
+        model_primary: beget/deepseek-v4-pro-0813
+        model_fallback: opencode/deepseek-v4.1-flash-free
+        responsibility: "Управлять scope, зависимостями, handoff и итогом."
+      - role: Researcher
+        model_primary: opencode/subq-savant-1.4-free
+        model_fallback: opencode/big-pickle
+        responsibility: "Собрать факты, контракты, ограничения и источники."
+      - role: Coder
+        model_primary: opencode/deepseek-v4.1-flash-free
+        model_fallback: beget/deepseek-v4-pro-0813
+        responsibility: "Реализовать согласованную интеграцию."
+      - role: QA
+        model_primary: opencode/nemotron-3.5-lightning-free
+        model_fallback: opencode/flint-v1.1-free
+        responsibility: "Проверить интеграционные сценарии и совместимость."
+    workflow: [Researcher_discover, Lead_plan, Coder_implement, QA_integration_verify, Lead_report]
+    paid_escalation:
+      allowed: true
+      candidates: [beget/deepseek-v4-pro-0813, beget/claude-sonnet-5.5]
+      trigger: "Требуется сильная модель для интеграционного анализа или бесплатная модель не прошла проверку."
+      approval_required: true
+
+  expert:
+    name_ru: "ЭКСПЕРТНАЯ"
+    level: 4
+    complexity: Expert
+    purpose: "Архитектура, сложные дефекты, безопасность проектирования и существенный рефакторинг."
+    activation:
+      risk: HIGH
+      architecture_uncertainty: true
+    roles:
+      - role: Lead
+        model_primary: beget/gpt-6.2-sol
+        model_fallback: beget/deepseek-v4-pro-0813
+        responsibility: "Координация решения, разрешение конфликтов и итоговый HOLD/PASS."
+      - role: Architect
+        model_primary: beget/deepseek-v4-pro-0813
+        model_fallback: beget/claude-sonnet-5.5
+        responsibility: "Варианты архитектуры, интерфейсы, последствия и ADR."
+      - role: Coder
+        model_primary: beget/deepseek-v4-pro-0813
+        model_fallback: opencode/deepseek-v4.1-flash-free
+        responsibility: "Реализация только утверждённого архитектурного решения."
+      - role: Auditor
+        model_primary: beget/claude-opus-5.5
+        model_fallback: beget/claude-sonnet-5.5
+        responsibility: "Независимый read-only аудит решения и diff."
+      - role: QA
+        model_primary: opencode/nemotron-3.5-lightning-free
+        model_fallback: opencode/flint-v1.1-free
+        responsibility: "Проверка критериев, регрессии и воспроизводимости."
+    workflow: [Architect_analyze, Lead_approve_plan, Coder_implement, Auditor_review, QA_verify, Lead_decide]
+    paid_escalation:
+      allowed: true
+      candidates: [beget/claude-opus-5.5, beget/gpt-6.2-astra]
+      trigger: "Только для обоснованной сложной подзадачи и в пределах бюджета."
+      approval_required: true
+
+  strategic:
+    name_ru: "ПРОЕКТНАЯ"
+    level: 5
+    complexity: Strategic
+    purpose: "Большие многоэтапные проекты с несколькими потоками и зависимостями."
+    activation:
+      risk: HIGH
+      multi_phase: true
+      cross_team_coordination: true
+    roles:
+      - role: Lead
+        model_primary: beget/gpt-6.2-sol
+        model_fallback: beget/claude-sonnet-5.5
+        responsibility: "Единая координация и приёмка этапов."
+      - role: Project Manager
+        model_primary: beget/claude-sonnet-5.5
+        model_fallback: opencode/big-pickle
+        responsibility: "План, этапы, зависимости, блокировки и контроль статусов."
+      - role: Researcher
+        model_primary: opencode/subq-savant-1.4-free
+        model_fallback: beget/deepseek-v4-pro-0813
+        responsibility: "Исследование и подтверждение фактов."
+      - role: Architect
+        model_primary: beget/deepseek-v4-pro-0813
+        model_fallback: beget/claude-sonnet-5.5
+        responsibility: "Целевая архитектура, границы модулей и ADR."
+      - role: Coder
+        model_primary: opencode/deepseek-v4.1-flash-free
+        model_fallback: beget/deepseek-v4-pro-0813
+        responsibility: "Реализация выделенных непересекающихся задач."
+      - role: Security
+        model_primary: beget/claude-sonnet-5.5
+        model_fallback: opencode/subq-savant-1.4-free
+        responsibility: "Модель угроз, доступы и security review."
+      - role: QA
+        model_primary: opencode/nemotron-3.5-lightning-free
+        model_fallback: beget/claude-sonnet-5.5
+        responsibility: "Проверка этапов и регрессии."
+      - role: Auditor
+        model_primary: beget/claude-opus-5.5
+        model_fallback: beget/gpt-6.2-astra
+        responsibility: "Независимый read-only аудит ключевых результатов."
+      - role: Designer
+        model_primary: null
+        model_fallback: null
+        status: NOT_CONFIGURED
+        responsibility: "UX/UI и визуальные материалы; нужен отдельный подтверждённый image-generation provider."
+      - role: Analyst
+        model_primary: opencode/subq-savant-1.4-free
+        model_fallback: beget/claude-sonnet-5.5
+        responsibility: "Метрики, данные, расчёты и аналитические выводы."
+      - role: Content Manager
+        model_primary: beget/claude-sonnet-5.5
+        model_fallback: opencode/big-pickle
+        responsibility: "Контент-план, структура и тексты."
+    workflow: [PM_breakdown, Researcher_discover, Architect_design, Lead_scope_approval, Parallel_scoped_work, Security_review, QA_verify, Auditor_review, Lead_stage_acceptance]
+    optional_roles: [Designer, Analyst, Content_Manager]
+    paid_escalation:
+      allowed: true
+      candidates: [beget/gpt-6.2-astra, beget/claude-opus-5.5]
+      trigger: "Только для этапов, где качество оправдывает цену; бюджет на этап обязателен."
+      approval_required: true
+
+  critical:
+    name_ru: "КРИТИЧЕСКАЯ"
+    level: 6
+    complexity: Critical
+    purpose: "Production, данные, инфраструктура, права доступа, безопасность и риск значительного ущерба."
+    activation:
+      risk: CRITICAL
+      production_impact_possible: true
+      data_loss_possible: true
+      security_boundary_change_possible: true
+    roles:
+      - role: Lead
+        model_primary: beget/gpt-6.2-astra
+        model_fallback: beget/gpt-6.2-sol
+        responsibility: "Координация read-only анализа и подготовка точного approval request."
+      - role: Architect
+        model_primary: beget/claude-opus-5.5
+        model_fallback: beget/gpt-6.2-sol
+        responsibility: "План изменения, предусловия, blast radius и rollback."
+      - role: DevOps
+        model_primary: beget/deepseek-v4-pro-0813
+        model_fallback: beget/claude-sonnet-5.5
+        responsibility: "Read-only диагностика и подготовка воспроизводимого плана операций."
+      - role: Security
+        model_primary: beget/claude-opus-5.5
+        model_fallback: beget/claude-sonnet-5.5
+        responsibility: "Проверка угроз, доступа, секретов и границ безопасности."
+      - role: Coder
+        model_primary: beget/deepseek-v4-pro-0813
+        model_fallback: beget/gpt-6.2-sol
+        responsibility: "Подготовка патча; применение только после отдельного разрешения."
+      - role: Auditor
+        model_primary: beget/gpt-6.2-sol
+        model_fallback: beget/claude-opus-5.5
+        responsibility: "Независимая проверка плана и доказательств, read-only."
+      - role: QA
+        model_primary: opencode/nemotron-3.5-lightning-free
+        model_fallback: beget/claude-sonnet-5.5
+        responsibility: "Проверки в безопасной тестовой среде; не подтверждает production самостоятельно."
+      - role: Project Manager
+        model_primary: beget/claude-sonnet-5.5
+        model_fallback: opencode/big-pickle
+        responsibility: "Координация инцидента, этапов и коммуникации."
+      - role: Researcher
+        model_primary: opencode/subq-savant-1.4-free
+        model_fallback: beget/deepseek-v4-pro-0813
+        responsibility: "Сбор фактов и read-only диагностика."
+    workflow: [Read_only_intake, Risk_assessment, Architect_and_DevOps_plan, Security_review, Independent_audit, Lead_prepare_approval, Owner_explicit_approval, Scoped_execution, QA_verify, Lead_close_or_hold]
+    execution_gate:
+      before_owner_approval: [READ, ANALYZE, PLAN]
+      mutation_before_owner_approval: DENY
+      approval_scope_must_include: [task_id, exact_action, target, arguments, allowed_paths, risk, cost_limit, expiry, nonce]
+      any_scope_change_requires_new_approval: true
+    paid_escalation:
+      allowed: true
+      candidates: [beget/gpt-6.2-astra, beget/claude-opus-5.5]
+      trigger: "Платные вызовы только после подтверждения лимита расходов для конкретной задачи."
+      approval_required: true
+
+# Автоматический выбор уровня: при смешанных признаках выбирать более высокий уровень.
+# Любой production/data/security/permission/infrastructure impact -> Critical.
+# Если не хватает сведений о риске или границах — запросить уточнение или HOLD.
+routing_rules:
+  order: [critical, strategic, expert, advanced, standard, simple]
+  critical_if:
+    - production_or_live_service_change
+    - data_migration_or_deletion
+    - permission_or_security_boundary_change
+    - infrastructure_or_network_exposure_change
+    - material_financial_operation
+  strategic_if:
+    - multi_phase_project
+    - multiple_parallel_workstreams
+    - cross_project_dependencies
+  expert_if:
+    - architecture_decision
+    - high_technical_uncertainty
+    - complex_security_or_performance_design
+  advanced_if:
+    - multiple_components
+    - external_api_or_integration_contract
+  standard_if:
+    - bounded_code_change
+    - clear_acceptance_criteria
+    - independent_test_available
+  simple_if:
+    - low_risk
+    - no_state_mutation
+    - single_short_task
+  ambiguous_task_action: ASK_OR_HOLD
+  user_requested_higher_level: ALLOW
+  risk_based_downgrade: DENY
+
+# Следующий этап: назначение 12 ролей как проверяемых runtime-профилей.
+# Не переводить NOT_CONNECTED/UNVERIFIED в CONNECTED/VERIFIED без тестовых доказательств.
