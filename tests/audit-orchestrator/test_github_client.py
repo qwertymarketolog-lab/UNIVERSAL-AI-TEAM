@@ -67,7 +67,7 @@ class GitHubAdapterTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             client.write_json("audit/reports/claude.json", report(), expected_sha=SHA, message="no")
 
-    def test_task_update_requires_sha(self):
+    def test_task_create_is_allowed_without_sha(self):
         task = {
             "task_id": "T-1", "status": "PROPOSED", "repository": "owner/repo",
             "base_commit_sha": SHA, "branch": "feat/task", "approved_by_owner": False,
@@ -76,9 +76,25 @@ class GitHubAdapterTests(unittest.TestCase):
             "automatic_paid_fallback": False, "acceptance_criteria": ["test"]
         }
         client = GitHubAuditClient("owner", "repo", "audit/test", "token", lambda *a: (201, {}))
-        with self.assertRaises(ValueError):
-            client.write_json("audit/tasks/task.json", task, message="new")
+        result = client.write_json("audit/tasks/task.json", task, message="new")
+        self.assertEqual("audit/tasks/task.json", result["path"])
         self.assertIsNotNone(validate_audit_report(report()))
+
+    def test_ready_task_requires_explicit_owner_approval(self):
+        from schema_validation import validate_implementation_task
+        task = {
+            "task_id": "T-2", "status": "READY", "repository": "owner/repo",
+            "base_commit_sha": SHA, "branch": "feat/task", "approved_by_owner": False,
+            "approved_finding_ids": [], "allowed_paths": ["src/a.py"],
+            "forbidden_paths": [], "allowed_models": ["opencode/free"],
+            "paid_inference": False, "automatic_paid_fallback": False,
+            "acceptance_criteria": ["tests pass"]
+        }
+        with self.assertRaises(SchemaValidationError):
+            validate_implementation_task(task)
+        task["approved_by_owner"] = True
+        task["approval_reference"] = "owner-confirmation-001"
+        self.assertEqual("T-2", validate_implementation_task(task)["task_id"])
 
 
 if __name__ == "__main__":
