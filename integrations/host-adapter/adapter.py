@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Loopback-only, HMAC-authenticated OpenCode staging adapter.
+"""Loopback-only, HMAC-authenticated, registry-routed OpenCode staging adapter.
 
-Stage 1 supports only read-only exploration and an independent read-only QA
-pass for the explicitly allowlisted RUSTURISTO-C1 worktree. No shell endpoint.
+Only verified projects and explicitly allowlisted read-only paths/operations
+may create or continue a staging session. No shell endpoint.
 """
 from __future__ import annotations
 
@@ -22,12 +22,15 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
 
+from audit import audit_event
+from project_registry import RegistryError, resolve_project
+from project_security import AccessDenied, assert_session_project, opencode_permission_rules
+
 HOST = "127.0.0.1"
 PORT = int(os.environ.get("ADAPTER_PORT", "8765"))
 SECRET_FILE = Path(os.environ.get("ADAPTER_ENV_FILE", "/root/.config/rusturisto/adapter.env"))
 OPENCODE_ENV_FILE = Path(os.environ.get("OPENCODE_ENV_FILE", "/root/.config/opencode/server.env"))
 OPENCODE_URL = os.environ.get("OPENCODE_URL", "http://127.0.0.1:4096").rstrip("/")
-PROJECTS = {"RUSTURISTO-C1": "/root/RUSTURISTO-C1"}
 SESSIONS_DIR = Path(os.environ.get("ADAPTER_SESSIONS_DIR", "/var/lib/universal-ai-team/sessions"))
 MAX_BODY = 32_000
 NONCES: dict[str, float] = {}
@@ -72,23 +75,39 @@ def oc(method: str, path: str, payload: dict[str, Any] | None = None) -> Any:
 
 
 def project_path(project_id: str) -> str:
-    if project_id not in PROJECTS:
-        raise ValueError("Project is not allowlisted")
-    return PROJECTS[project_id]
+    try:
+        return str(resolve_project(project_id).root)
+    except RegistryError as exc:
+        raise ValueError(str(exc)) from exc
+
+
+def _session_file(sid: str) -> Path:
+    if not re.fullmatch(r"[A-Za-z0-9_-]{6,100}", sid):
+        raise ValueError("Invalid session ID")
+    SESSIONS_DIR.mkdir(parents=True, exist_ok=True)
+    path = SESSIONS_DIR / (sid + ".json")
+    if path.is_symlink():
+        raise ValueError("Session record must not be a symlink")
+    return path
+
+
+def _store_session_record(record: dict[str, Any]) -> Path:
+    sid = record.get("id")
+    path = _session_file(sid if isinstance(sid, str) else "")
+    temporary = path.with_suffix(".json.tmp")
+    temporary.write_text(json.dumps(record, ensure_ascii=False, indent=2), encoding="utf-8")
+    os.replace(temporary, path)
+    return path
 
 
 def create_session(project_id: str, label: str) -> dict[str, Any]:
-    directory = project_path(project_id)
+    try:
+        project = resolve_project(project_id)
+    except RegistryError as exc:
+        raise ValueError(str(exc)) from exc
+    directory = str(project.root)
     safe_label = re.sub(r"[^a-zA-Z0-9 _.-]", "", label).strip()[:60] or "staging"
-    rules = [
-        {"permission": "*", "pattern": "*", "action": "deny"},
-        {"permission": "read", "pattern": "*", "action": "allow"},
-        {"permission": "glob", "pattern": "*", "action": "allow"},
-        {"permission": "grep", "pattern": "*", "action": "allow"},
-        {"permission": "list", "pattern": "*", "action": "allow"},
-        {"permission": "read", "pattern": "*.env*", "action": "deny"},
-        {"permission": "external_directory", "pattern": "*", "action": "deny"},
-    ]
+    rules = opencode_permission_rules(project)
     query = urllib.parse.urlencode({"directory": directory})
     result = oc("POST", "/session?" + query, {
         "title": "STAGING " + safe_label,
@@ -98,30 +117,37 @@ def create_session(project_id: str, label: str) -> dict[str, Any]:
     sid = result.get("id") if isinstance(result, dict) else None
     if not isinstance(sid, str) or not sid:
         raise RuntimeError("OpenCode did not return a session ID")
-    SESSIONS_DIR.mkdir(parents=True, exist_ok=True)
     record = {
         "id": sid, "project": project_id, "directory": directory,
         "label": safe_label, "created_at": int(time.time()),
         "status": "created", "explore": None, "qa": None,
     }
-    (SESSIONS_DIR / (sid + ".json")).write_text(
-        json.dumps(record, ensure_ascii=False, indent=2), encoding="utf-8"
-    )
+    _store_session_record(record)
     return record
 
 
 def load_record(sid: str) -> tuple[Path, dict[str, Any]]:
-    if not re.fullmatch(r"[A-Za-z0-9_-]{6,100}", sid):
-        raise ValueError("Invalid session ID")
-    path = SESSIONS_DIR / (sid + ".json")
+    path = _session_file(sid)
     if not path.is_file():
         raise ValueError("Unknown staging session")
-    return path, json.loads(path.read_text(encoding="utf-8"))
+    try:
+        record = json.loads(path.read_text(encoding="utf-8"))
+        project_id = record.get("project")
+        project = resolve_project(project_id)
+        assert_session_project(project, project_id, record.get("directory", ""))
+    except (OSError, json.JSONDecodeError, RegistryError, AccessDenied, AttributeError) as exc:
+        raise ValueError("Session project is no longer authorized") from exc
+    return path, record
 
 
 def send_agent_message(sid: str, agent: str, prompt: str) -> Any:
     _, record = load_record(sid)
-    directory = record["directory"]
+    try:
+        project = resolve_project(record["project"])
+        assert_session_project(project, record["project"], record["directory"])
+    except (RegistryError, AccessDenied) as exc:
+        raise ValueError("Session project is no longer authorized") from exc
+    directory = str(project.root)
     tools = {
         "read": True, "glob": True, "grep": True, "list": True,
         "bash": False, "edit": False, "task": False,
@@ -151,7 +177,7 @@ def stage_explore(sid: str) -> dict[str, Any]:
     result = send_agent_message(sid, "explore", prompt)
     record["explore"] = result
     record["status"] = "explore_submitted"
-    path.write_text(json.dumps(record, ensure_ascii=False, indent=2), encoding="utf-8")
+    _store_session_record(record)
     return {"session_id": sid, "status": record["status"], "result": result}
 
 
@@ -174,15 +200,12 @@ def stage_qa(sid: str) -> dict[str, Any]:
     # Separate QA context; never reuse the explore session.
     directory = record["directory"]
     query = urllib.parse.urlencode({"directory": directory})
-    rules = [
-        {"permission": "*", "pattern": "*", "action": "deny"},
-        {"permission": "read", "pattern": "*", "action": "allow"},
-        {"permission": "glob", "pattern": "*", "action": "allow"},
-        {"permission": "grep", "pattern": "*", "action": "allow"},
-        {"permission": "list", "pattern": "*", "action": "allow"},
-        {"permission": "read", "pattern": "*.env*", "action": "deny"},
-        {"permission": "external_directory", "pattern": "*", "action": "deny"},
-    ]
+    try:
+        project = resolve_project(record["project"])
+        assert_session_project(project, record["project"], directory)
+    except (RegistryError, AccessDenied) as exc:
+        raise ValueError("Session project is no longer authorized") from exc
+    rules = opencode_permission_rules(project)
     created = oc("POST", "/session?" + query, {
         "title": "INDEPENDENT QA " + sid[:16],
         "agent": "general",
@@ -191,10 +214,16 @@ def stage_qa(sid: str) -> dict[str, Any]:
     qa_sid = created.get("id") if isinstance(created, dict) else None
     if not isinstance(qa_sid, str) or not qa_sid:
         raise RuntimeError("OpenCode did not return a QA session ID")
+    qa_record = {
+        "id": qa_sid, "project": record["project"], "directory": directory,
+        "label": "independent-qa", "created_at": int(time.time()),
+        "status": "created", "explore": None, "qa": None,
+    }
+    _store_session_record(qa_record)
     result = send_agent_message(qa_sid, "general", prompt)
     record["qa"] = {"session_id": qa_sid, "result": result}
     record["status"] = "qa_submitted"
-    path.write_text(json.dumps(record, ensure_ascii=False, indent=2), encoding="utf-8")
+    _store_session_record(record)
     return {"session_id": sid, "qa_session_id": qa_sid, "status": record["status"], "result": result}
 
 
@@ -238,8 +267,7 @@ def abort(sid: str) -> dict[str, Any]:
         except Exception:
             pass
     record["status"] = "abort_requested"
-    path = SESSIONS_DIR / (sid + ".json")
-    path.write_text(json.dumps(record, ensure_ascii=False, indent=2), encoding="utf-8")
+    _store_session_record(record)
     return {"session_id": sid, "status": record["status"], "abort_requested_for": stopped}
 
 
@@ -307,22 +335,52 @@ class Handler(BaseHTTPRequestHandler):
                 self.send_json(401, {"error": "unauthorized"})
                 return
             data = json.loads(body)
+            if not isinstance(data, dict):
+                raise ValueError("JSON object required")
             route = self.path.split("?", 1)[0]
-            if route == "/sessions":
-                result = create_session(str(data.get("project", "")), str(data.get("label", "staging")))
-            elif route == "/stage-explore":
-                result = stage_explore(str(data.get("session_id", "")))
-            elif route == "/stage-qa":
-                result = stage_qa(str(data.get("session_id", "")))
-            elif route == "/report":
-                result = report(str(data.get("session_id", "")))
-            elif route == "/evidence":
-                result = evidence(str(data.get("session_id", "")))
-            elif route == "/abort":
-                result = abort(str(data.get("session_id", "")))
-            else:
+            request_id = self.headers.get("X-Adapter-Nonce", "") or None
+            route_operations = {
+                "/sessions": "session.create",
+                "/stage-explore": "session.explore",
+                "/stage-qa": "session.qa",
+                "/report": "session.report",
+                "/evidence": "session.evidence",
+                "/abort": "session.abort",
+            }
+            if route not in route_operations:
                 self.send_json(404, {"error": "not_found"})
                 return
+            project_id = str(data.get("project", "")) if route == "/sessions" else None
+            if route != "/sessions":
+                try:
+                    _, existing = load_record(str(data.get("session_id", "")))
+                    project_id = existing.get("project")
+                except ValueError:
+                    project_id = None
+            audit_event("adapter.request", project_id=project_id,
+                        operation=route_operations[route], outcome="started",
+                        request_id=request_id)
+            try:
+                if route == "/sessions":
+                    result = create_session(str(data.get("project", "")), str(data.get("label", "staging")))
+                elif route == "/stage-explore":
+                    result = stage_explore(str(data.get("session_id", "")))
+                elif route == "/stage-qa":
+                    result = stage_qa(str(data.get("session_id", "")))
+                elif route == "/report":
+                    result = report(str(data.get("session_id", "")))
+                elif route == "/evidence":
+                    result = evidence(str(data.get("session_id", "")))
+                else:
+                    result = abort(str(data.get("session_id", "")))
+            except Exception as operation_error:
+                audit_event("adapter.request", project_id=project_id,
+                            operation=route_operations[route], outcome="failed",
+                            request_id=request_id)
+                raise operation_error
+            audit_event("adapter.request", project_id=project_id,
+                        operation=route_operations[route], outcome="accepted",
+                        request_id=request_id)
             self.send_json(200, result)
         except ValueError as exc:
             self.send_json(400, {"error": str(exc)})
