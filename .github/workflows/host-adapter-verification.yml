@@ -1,0 +1,154 @@
+name: Host Adapter Verification
+
+on:
+  push:
+    branches:
+      - feature/github-project-registry
+    paths:
+      - "integrations/host-adapter/**"
+      - "registry/projects/**"
+      - "tests/host-adapter/**"
+      - ".github/workflows/host-adapter-verification.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: host-adapter-verification-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  python-tests:
+    name: Python security and isolation tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout isolated branch
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Run Host Adapter tests
+        run: python -m unittest discover -s tests/host-adapter -p "test_*.py" -v
+
+  opencode-runtime:
+    name: OpenCode 1.19.6 API and directory isolation
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout isolated branch
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Install pinned OpenCode V1
+        run: |
+          npm install --global opencode-ai@1.19.6
+          opencode --version
+          opencode --version | grep -E '(^| )1\.19\.6($| )'
+      - name: Start disposable OpenCode server
+        env:
+          HOME: ${{ runner.temp }}/opencode-home
+        run: |
+          mkdir -p "$HOME" "$RUNNER_TEMP/adapter-runtime"
+          opencode serve --hostname 127.0.0.1 --port 4096 > "$RUNNER_TEMP/opencode.log" 2>&1 &
+          echo $! > "$RUNNER_TEMP/opencode.pid"
+          for attempt in $(seq 1 60); do
+            if curl --fail --silent http://127.0.0.1:4096/global/health > "$RUNNER_TEMP/health.json"; then
+              cat "$RUNNER_TEMP/health.json"
+              exit 0
+            fi
+            sleep 2
+          done
+          cat "$RUNNER_TEMP/opencode.log"
+          exit 1
+      - name: Verify V1 session API and project-root isolation
+        env:
+          HOME: ${{ runner.temp }}/opencode-home
+          OPENCODE_URL: http://127.0.0.1:4096
+          RUNTIME_ROOT: ${{ runner.temp }}/adapter-runtime
+        run: |
+          python - <<'PY'
+          import json
+          import os
+          import time
+          import urllib.parse
+          import urllib.request
+          from pathlib import Path
+          import sys
+
+          sys.path.insert(0, str(Path("integrations/host-adapter").resolve()))
+          from project_registry import Project
+          from project_security import opencode_permission_rules
+
+          base = Path(os.environ["RUNTIME_ROOT"]).resolve()
+          roots = [base / "project-alpha", base / "project-beta"]
+          for root in roots:
+              (root / "src").mkdir(parents=True)
+              (root / "src" / "marker.txt").write_text(root.name, encoding="utf-8")
+
+          projects = [
+              Project("alpha", "Alpha", roots[0], ("src/**",), frozenset({"read", "list", "glob", "grep"}), "https://github.com/example/alpha", ("main",)),
+              Project("beta", "Beta", roots[1], ("src/**",), frozenset({"read", "list", "glob", "grep"}), "https://github.com/example/beta", ("main",)),
+          ]
+
+          def request(method, path, payload=None):
+              body = json.dumps(payload).encode() if payload is not None else None
+              req = urllib.request.Request(
+                  os.environ["OPENCODE_URL"] + path,
+                  data=body,
+                  method=method,
+                  headers={"Content-Type": "application/json"},
+              )
+              with urllib.request.urlopen(req, timeout=20) as response:
+                  raw = response.read()
+                  return json.loads(raw) if raw else None
+
+          sessions = []
+          for project in projects:
+              query = urllib.parse.urlencode({"directory": str(project.root)})
+              result = request("POST", "/session?" + query, {
+                  "title": "CI isolation " + project.project_id,
+                  "agent": "explore",
+                  "permission": opencode_permission_rules(project),
+              })
+              if not isinstance(result, dict) or not result.get("id"):
+                  raise AssertionError(f"OpenCode did not create a session for {project.project_id}: {result!r}")
+              sessions.append(result["id"])
+
+          if sessions[0] == sessions[1]:
+              raise AssertionError("Two projects unexpectedly received the same OpenCode session ID")
+
+          for project, session_id in zip(projects, sessions):
+              query = urllib.parse.urlencode({"directory": str(project.root)})
+              listed = request("GET", "/session?" + query)
+              if not isinstance(listed, list):
+                  raise AssertionError(f"Unexpected V1 session-list response: {listed!r}")
+              ids = {item.get("id") for item in listed if isinstance(item, dict)}
+              if session_id not in ids:
+                  raise AssertionError(f"Session {session_id} was not listed under its own root {project.root}")
+              other_id = sessions[1] if session_id == sessions[0] else sessions[0]
+              if other_id in ids:
+                  raise AssertionError(f"Cross-project session leakage: {other_id} appeared under {project.root}")
+
+          print(json.dumps({
+              "opencode_version": "1.19.6",
+              "session_ids": sessions,
+              "project_roots": [str(root) for root in roots],
+              "permission_payload": "accepted",
+              "directory_filter": "isolated",
+          }, indent=2))
+          PY
+      - name: Stop disposable OpenCode server
+        if: always()
+        run: |
+          if [ -f "$RUNNER_TEMP/opencode.pid" ]; then
+            kill "$(cat "$RUNNER_TEMP/opencode.pid")" 2>/dev/null || true
+          fi
