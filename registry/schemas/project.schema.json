@@ -1,0 +1,141 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/qwertymarketolog-lab/UNIVERSAL-AI-TEAM/blob/main/registry/schemas/project.schema.json",
+  "title": "UNIVERSAL-AI-TEAM Project Registry Entry",
+  "description": "Canonical project metadata. Registry records do not themselves enable runtime access; Host Adapter enforcement is a separate implementation phase.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "project_id",
+    "display_name",
+    "github",
+    "local",
+    "access",
+    "agents",
+    "models",
+    "status",
+    "verification"
+  ],
+  "properties": {
+    "schema_version": { "const": 1 },
+    "project_id": {
+      "type": "string",
+      "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
+    },
+    "display_name": { "type": "string", "minLength": 1 },
+    "github": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["repository_url", "allowed_branches"],
+      "properties": {
+        "repository_url": {
+          "type": "string",
+          "format": "uri",
+          "pattern": "^https://github\\.com/[^/]+/[^/]+(?:\\.git)?$"
+        },
+        "allowed_branches": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": { "type": "string", "minLength": 1 }
+        }
+      }
+    },
+    "local": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["worktrees"],
+      "properties": {
+        "worktrees": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["path", "state", "evidence"],
+            "properties": {
+              "path": { "type": "string", "pattern": "^/" },
+              "state": {
+                "type": "string",
+                "enum": ["reported_unverified", "verified", "unavailable"]
+              },
+              "evidence": { "type": "string", "minLength": 1 }
+            }
+          }
+        }
+      }
+    },
+    "access": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["allowed_paths", "allowed_operations", "execution_enabled"],
+      "properties": {
+        "allowed_paths": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": { "type": "string", "minLength": 1 }
+        },
+        "allowed_operations": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "enum": ["read", "list", "glob", "grep"]
+          }
+        },
+        "execution_enabled": { "const": false }
+      }
+    },
+    "agents": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["lead", "coder", "auditor", "qa"],
+      "properties": {
+        "lead": { "$ref": "#/$defs/agent" },
+        "coder": { "$ref": "#/$defs/agent" },
+        "auditor": { "$ref": "#/$defs/agent" },
+        "qa": { "$ref": "#/$defs/agent" }
+      }
+    },
+    "models": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["lead", "coder", "auditor", "qa"],
+      "properties": {
+        "lead": { "type": ["string", "null"] },
+        "coder": { "type": ["string", "null"] },
+        "auditor": { "type": ["string", "null"] },
+        "qa": { "type": ["string", "null"] }
+      }
+    },
+    "status": {
+      "type": "string",
+      "enum": ["registered_unverified", "active_verified", "disabled", "hold"]
+    },
+    "verification": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["status", "checked_at", "notes"],
+      "properties": {
+        "status": {
+          "type": "string",
+          "enum": ["unverified", "verified", "hold"]
+        },
+        "checked_at": { "type": "string", "format": "date-time" },
+        "notes": { "type": "string" }
+      }
+    }
+  },
+  "$defs": {
+    "agent": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["runtime_agent_id", "model_id", "state"],
+      "properties": {
+        "runtime_agent_id": { "type": ["string", "null"] },
+        "model_id": { "type": ["string", "null"] },
+        "state": { "enum": ["not_connected", "configured_unverified", "verified", "disabled"] }
+      }
+    }
+  }
+}

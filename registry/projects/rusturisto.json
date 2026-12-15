@@ -1,0 +1,41 @@
+{
+  "schema_version": 1,
+  "project_id": "rusturisto",
+  "display_name": "RUSTURISTO",
+  "github": {
+    "repository_url": "https://github.com/qwertymarketolog-lab/RUSTURISTO.git",
+    "allowed_branches": ["work/c1-improved-2026-12-12"]
+  },
+  "local": {
+    "worktrees": [
+      {
+        "path": "/root/RUSTURISTO-C1",
+        "state": "reported_unverified",
+        "evidence": "Historical local inventory dated 2026-12-14; revalidation required before Adapter use."
+      }
+    ]
+  },
+  "access": {
+    "allowed_paths": ["**"],
+    "allowed_operations": ["read", "list", "glob", "grep"],
+    "execution_enabled": false
+  },
+  "agents": {
+    "lead": { "runtime_agent_id": null, "model_id": null, "state": "not_connected" },
+    "coder": { "runtime_agent_id": null, "model_id": null, "state": "not_connected" },
+    "auditor": { "runtime_agent_id": null, "model_id": null, "state": "not_connected" },
+    "qa": { "runtime_agent_id": null, "model_id": null, "state": "not_connected" }
+  },
+  "models": {
+    "lead": null,
+    "coder": null,
+    "auditor": null,
+    "qa": null
+  },
+  "status": "registered_unverified",
+  "verification": {
+    "status": "unverified",
+    "checked_at": "2026-12-15T15:54:00+05:00",
+    "notes": "Repository and branch are transcribed from the dated central inventory. Local path and branch must be revalidated against current GitHub and host state. This record does not authorize runtime execution."
+  }
+}
