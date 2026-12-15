@@ -20,6 +20,7 @@ from pathlib import Path
 from typing import Any
 
 from task_store import TaskStore
+from router import build_route, format_route, load_policy
 
 ENV_FILE = Path(os.environ.get(
     "RUSTURISTO_TELEGRAM_ENV",
@@ -344,6 +345,10 @@ def _submit_task(chat_id: int, user_id: int, prompt: str) -> None:
             for agent in agents
         ):
             raise RuntimeError(f"Агент {TASK_AGENT} не найден в OpenCode.")
+        provider_data = oc("/provider")
+        route = build_route(prompt, provider_data, load_policy())
+        route_text = format_route(route)
+        send(chat_id, route_text)
         TASK_STORE.update(task_id, status="RUNNING")
         session = oc_post(
             "/session?" + urllib.parse.urlencode({"directory": str(project_dir)}),
@@ -358,6 +363,13 @@ def _submit_task(chat_id: int, user_id: int, prompt: str) -> None:
             "Не изменяй, не создавай, не удаляй и не перемещай файлы; не запускай "
             "изменяющие команды, git write-операции или deployment. Если требуется действие, "
             "только опиши его и запроси отдельное подтверждение владельца.\n\n"
+            "АВТОМАТИЧЕСКИЙ МАРШРУТ РОЛЕЙ И МОДЕЛЕЙ (сформирован локальным router.py):\n"
+            + route_text + "\n\n"
+            "Используй этот маршрут как ограниченную рекомендацию Lead. Не утверждай, что "
+            "специалисты реально запущены или что выбранные модели уже вызваны. Если для роли "
+            "нет активной модели, укажи HOLD. Не запускай платные модели и не выполняй "
+            "изменения файлов/команд. Верни уточнённый состав команды, обоснование уровня, "
+            "план handoff и критерии независимой проверки.\n\n"
             "ЗАДАЧА ПОЛЬЗОВАТЕЛЯ:\n" + prompt
         )
         # OpenCode 1.19.6 accepts the agent selector on the message payload.
@@ -382,9 +394,10 @@ def _submit_task(chat_id: int, user_id: int, prompt: str) -> None:
                             break
         if not response:
             raise RuntimeError("OpenCode завершил запрос, но текстовый ответ не найден в истории сессии.")
-        TASK_STORE.update(task_id, status="DONE", response=response)
-        send(chat_id, f"🟢 Задача {task_id} завершена. Ответ сохранён в локальной истории.")
-        _send_long(chat_id, response)
+        full_response = route_text + "\n\nОТВЕТ LEAD (PLAN ONLY):\n" + response
+        TASK_STORE.update(task_id, status="DONE", response=full_response)
+        send(chat_id, f"🟢 Задача {task_id}: маршрутизация рассчитана, план Lead сохранён. Исполнение не запускалось.")
+        _send_long(chat_id, full_response)
         send(chat_id, f"Полный ответ можно повторно получить: /task_result {task_id}")
     except Exception as exc:
         error = panel_error_detail(exc)
