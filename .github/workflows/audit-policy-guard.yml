@@ -1,0 +1,34 @@
+name: Audit Policy Guard
+
+on:
+  push:
+    branches:
+      - feat/hybrid-audit-control-plane
+    paths:
+      - "integrations/audit-orchestrator/**"
+      - "tests/audit-orchestrator/**"
+      - ".github/workflows/audit-policy-guard.yml"
+  pull_request:
+    paths:
+      - "integrations/audit-orchestrator/**"
+      - "tests/audit-orchestrator/**"
+      - ".github/workflows/audit-policy-guard.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  policy-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Compile policy module
+        run: python -m py_compile integrations/audit-orchestrator/policy.py
+      - name: Run policy unit tests
+        run: python -m unittest discover -s tests/audit-orchestrator -v
