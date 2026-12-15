@@ -89,8 +89,8 @@ class GitHubAuditClient:
             raise ValueError("expected_sha must be a full Git blob SHA")
         if path.startswith("audit/reports/") and expected_sha is not None:
             raise ValueError("audit reports are immutable; overwrite is forbidden")
-        if path.startswith("audit/tasks/") and expected_sha is None:
-            raise ValueError("task updates require expected_sha for optimistic concurrency")
+        # Without expected_sha the Contents API performs create-only semantics;
+        # GitHub rejects an existing path. Updates must provide the current blob SHA.
         payload: dict[str, Any] = {
             "message": message,
             "content": base64.b64encode(
