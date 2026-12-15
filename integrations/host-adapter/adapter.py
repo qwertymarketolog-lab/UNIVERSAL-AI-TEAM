@@ -94,9 +94,15 @@ def _session_file(sid: str) -> Path:
 def _store_session_record(record: dict[str, Any]) -> Path:
     sid = record.get("id")
     path = _session_file(sid if isinstance(sid, str) else "")
-    temporary = path.with_suffix(".json.tmp")
-    temporary.write_text(json.dumps(record, ensure_ascii=False, indent=2), encoding="utf-8")
-    os.replace(temporary, path)
+    temporary = path.with_name(path.name + "." + uuid.uuid4().hex + ".tmp")
+    try:
+        temporary.write_text(json.dumps(record, ensure_ascii=False, indent=2), encoding="utf-8")
+        os.replace(temporary, path)
+    finally:
+        try:
+            temporary.unlink()
+        except FileNotFoundError:
+            pass
     return path
 
 
