@@ -88,7 +88,8 @@ def request_json(url: str, data: bytes | None = None, headers: dict[str, str] | 
         url, data=data, headers={"Connection": "close", **(headers or {})}
     )
     with urllib.request.urlopen(req, timeout=timeout) as response:
-        return json.load(response)
+        raw = response.read()
+        return json.loads(raw) if raw else None
 
 
 def tg(method: str, params: dict[str, Any] | None = None, timeout: int = 40) -> Any:
@@ -335,9 +336,16 @@ def _submit_task(chat_id: int, user_id: int, prompt: str) -> None:
             "только опиши его и запроси отдельное подтверждение владельца.\n\n"
             "ЗАДАЧА ПОЛЬЗОВАТЕЛЯ:\n" + prompt
         )
+        # Switch the session agent through its dedicated endpoint. Passing
+        # "agent" inline to /message has produced empty synchronous replies in
+        # affected OpenCode releases; keep the message request body minimal.
+        oc_post(
+            "/session/" + urllib.parse.quote(session_id, safe="") + "/agent",
+            {"agent": TASK_AGENT},
+        )
         result = oc_post(
             "/session/" + urllib.parse.quote(session_id, safe="") + "/message",
-            {"agent": TASK_AGENT, "parts": [{"type": "text", "text": instruction}]},
+            {"parts": [{"type": "text", "text": instruction}]},
         )
         response = _extract_opencode_text(result)
         if not response:
