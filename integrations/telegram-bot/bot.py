@@ -75,7 +75,6 @@ def name_for_error(_value: str) -> str:
 TOKEN = setting("TELEGRAM_BOT_TOKEN")
 ALLOWED_USER_IDS = parse_ids(setting("ALLOWED_USER_IDS"))
 ALLOWED_CHAT_IDS = parse_ids(setting("ALLOWED_CHAT_IDS"))
-ENABLE_TASK_COMMAND = setting("ENABLE_TASK_COMMAND", "false").lower() == "true"
 TASK_PROJECT_DIR = Path(setting("OPENCODE_TASK_PROJECT_DIR", "/root/UNIVERSAL-AI-TEAM-staging")).expanduser()
 TASK_AGENT = setting("TELEGRAM_TASK_AGENT", "plan").strip() or "plan"
 TASK_STORE = TaskStore(setting("TASK_DB_PATH", "/root/.local/state/universal-ai-team/tasks.sqlite3"))
@@ -730,8 +729,6 @@ def main() -> None:
         raise RuntimeError("Telegram token is not configured")
     if not ALLOWED_USER_IDS or not ALLOWED_CHAT_IDS:
         raise RuntimeError("Telegram allowlists are empty; refusing to start")
-    if ENABLE_TASK_COMMAND:
-        print("WARNING: ENABLE_TASK_COMMAND=true is ignored; task execution is not implemented.", flush=True)
     print("UNIVERSAL-AI-TEAM Telegram bot starting; private allowlist enabled.", flush=True)
     info = tg("getWebhookInfo")
     if info.get("url"):
