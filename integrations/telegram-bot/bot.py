@@ -493,7 +493,10 @@ def handle(message: dict[str, Any]) -> None:
                 else:
                     send(chat_id, f"Статус: {item['status']}\nОшибка: {item.get('error') or 'ответ пока отсутствует'}")
         else:
-            send(chat_id, "Неизвестная команда. Напиши /help")
+            if text.startswith("/"):
+                send(chat_id, "Неизвестная команда. Напиши /help")
+            else:
+                _submit_task(chat_id, message["from"]["id"], text)
     except Exception as exc:
         print("Command error:", type(exc).__name__, flush=True)
         try:
