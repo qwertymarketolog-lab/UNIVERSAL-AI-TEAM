@@ -33,6 +33,7 @@ class RegistrySecurityTests(unittest.TestCase):
         for root in (self.a, self.b):
             (root / ".git").mkdir()
             (root / ".git" / "HEAD").write_text("ref: refs/heads/main\n")
+            (root / ".git" / "config").write_text('[remote "origin"]\n    url = https://github.com/example/alpha.git\n')
     def tearDown(self):
         self.tmp.cleanup()
     def put(self, project_id="alpha", root=None, **kwargs):
@@ -40,6 +41,10 @@ class RegistrySecurityTests(unittest.TestCase):
             json.dumps(record(project_id, root or self.a, **kwargs)), encoding="utf-8")
     def project(self):
         return resolve_project("alpha", self.registry)
+    def test_origin_mismatch_is_denied(self):
+        self.put()
+        (self.a / ".git" / "config").write_text('[remote "origin"]\n    url = https://github.com/example/beta.git\n')
+        with self.assertRaises(RegistryError): self.project()
     def test_disallowed_checked_out_branch_is_denied(self):
         self.put(branches=["release"])
         with self.assertRaises(RegistryError): self.project()

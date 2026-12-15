@@ -1,8 +1,10 @@
 """Fail-closed loader for the central machine-readable project registry."""
 from __future__ import annotations
+import configparser
 import json
 import os
 import re
+import urllib.parse
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 from typing import Any
@@ -91,7 +93,7 @@ def list_projects(registry_dir: Path | str | None = None) -> list[dict[str, str]
              "status": r["status"], "verification": r["verification"].get("status", "unknown")}
             for r in load_registry(registry_dir).values()]
 
-def current_branch(project_root: Path) -> str:
+def _git_directories(project_root: Path) -> tuple[Path, Path]:
     git_entry = project_root / ".git"
     if git_entry.is_symlink():
         raise RegistryError("Project Git metadata must not be a symlink")
@@ -105,6 +107,20 @@ def current_branch(project_root: Path) -> str:
         git_dir = (project_root / raw_git_dir).resolve(strict=True) if not raw_git_dir.is_absolute() else raw_git_dir.resolve(strict=True)
     else:
         raise RegistryError("Project Git metadata is missing")
+    if not git_dir.is_dir():
+        raise RegistryError("Project Git directory is unavailable")
+    common_dir = git_dir
+    common_file = git_dir / "commondir"
+    if common_file.exists():
+        if common_file.is_symlink() or not common_file.is_file():
+            raise RegistryError("Invalid linked-worktree common directory")
+        raw_common = Path(common_file.read_text(encoding="utf-8").strip())
+        common_dir = (git_dir / raw_common).resolve(strict=True) if not raw_common.is_absolute() else raw_common.resolve(strict=True)
+    return git_dir, common_dir
+
+
+def current_branch(project_root: Path) -> str:
+    git_dir, _ = _git_directories(project_root)
     head = git_dir / "HEAD"
     if head.is_symlink() or not head.is_file():
         raise RegistryError("Project Git HEAD is unavailable")
@@ -116,6 +132,37 @@ def current_branch(project_root: Path) -> str:
     if not branch or branch.startswith("/") or ".." in branch.split("/"):
         raise RegistryError("Invalid checked-out branch")
     return branch
+
+
+def _canonical_github_remote(value: str) -> str:
+    value = value.strip()
+    ssh = re.fullmatch(r"git@github\\.com:([^/]+/[^/]+?)(?:\\.git)?", value)
+    if ssh:
+        return ssh.group(1).removesuffix(".git").lower()
+    parsed = urllib.parse.urlsplit(value)
+    if (parsed.scheme != "https" or parsed.hostname != "github.com"
+            or parsed.username or parsed.password or parsed.query or parsed.fragment):
+        raise RegistryError("Project origin must be a credential-free GitHub URL")
+    return parsed.path.strip("/").removesuffix(".git").lower()
+
+
+def verify_repository_origin(project_root: Path, expected_url: str) -> None:
+    _, common_dir = _git_directories(project_root)
+    config_path = common_dir / "config"
+    if config_path.is_symlink() or not config_path.is_file():
+        raise RegistryError("Project Git remote configuration is unavailable")
+    parser = configparser.RawConfigParser()
+    try:
+        parser.read(config_path, encoding="utf-8")
+    except (OSError, configparser.Error) as exc:
+        raise RegistryError("Cannot read project Git remote configuration") from exc
+    section = next((name for name in parser.sections() if name.lower() == 'remote "origin"'), None)
+    if section is None or not parser.has_option(section, "url"):
+        raise RegistryError("Project origin remote is not configured")
+    actual = _canonical_github_remote(parser.get(section, "url"))
+    expected = _canonical_github_remote(expected_url)
+    if actual != expected:
+        raise RegistryError("Local worktree origin does not match registered repository")
 
 
 def resolve_project(project_id: str, registry_dir: Path | str | None = None) -> Project:
@@ -138,6 +185,7 @@ def resolve_project(project_id: str, registry_dir: Path | str | None = None) -> 
         raise RegistryError("Verified project worktree is unavailable") from exc
     if not root.is_dir():
         raise RegistryError("Verified project worktree is not a directory")
+    verify_repository_origin(root, record["github"]["repository_url"])
     branch = current_branch(root)
     if branch not in record["github"]["allowed_branches"]:
         raise RegistryError("Checked-out branch is not allowed for this project")
