@@ -77,6 +77,28 @@ ALLOWED_USER_IDS = parse_ids(setting("ALLOWED_USER_IDS"))
 ALLOWED_CHAT_IDS = parse_ids(setting("ALLOWED_CHAT_IDS"))
 TASK_PROJECT_DIR = Path(setting("OPENCODE_TASK_PROJECT_DIR", "/root/UNIVERSAL-AI-TEAM-staging")).expanduser()
 TASK_AGENT = setting("TELEGRAM_TASK_AGENT", "plan").strip() or "plan"
+
+# Logical role catalogue; roles are not proof of configured executable agents.
+TEAM_ROLES = {
+    "lead": ("SOL 6.2 — Lead", "Руководит командой, разбивает задачу и собирает результат.", "3"),
+    "coder": ("Coder", "Разрабатывает код, исправляет ошибки и готовит изменения.", "3"),
+    "auditor": ("Auditor / QA", "Независимо проверяет код, тесты, безопасность и доказательства.", "3"),
+    "researcher": ("Researcher", "Изучает документацию, рынок, конкурентов и технические решения.", "6"),
+    "designer": ("Designer", "Создаёт интерфейсы, макеты, логотипы, баннеры и графику.", "6"),
+    "manager": ("Project Manager", "Ведёт задачи, приоритеты, этапы, сроки и отчётность.", "6"),
+    "architect": ("Architect", "Проектирует архитектуру, API, базы данных и компоненты.", "9"),
+    "devops": ("DevOps", "Отвечает за CI/CD, окружения, мониторинг и безопасные релизы.", "9"),
+    "security": ("Security", "Проводит аудит безопасности и проверяет границы доступа.", "9"),
+    "marketing": ("Marketing", "Готовит стратегию продвижения и рекламные кампании.", "12"),
+    "analyst": ("Analyst", "Анализирует метрики, продажи, расходы и эффективность.", "12"),
+    "content": ("Content Manager", "Готовит публикации, SEO-материалы и контент-планы.", "12"),
+}
+TEAM_TIER_ROLE_IDS = {
+    "3": ["lead", "coder", "auditor"],
+    "6": ["lead", "coder", "auditor", "researcher", "designer", "manager"],
+    "9": ["lead", "coder", "auditor", "researcher", "designer", "manager", "architect", "devops", "security"],
+    "12": ["lead", "coder", "auditor", "researcher", "designer", "manager", "architect", "devops", "security", "marketing", "analyst", "content"],
+}
 TASK_STORE = TaskStore(setting("TASK_DB_PATH", "/root/.local/state/universal-ai-team/tasks.sqlite3"))
 TG = f"https://api.telegram.org/bot{TOKEN}/"
 
@@ -269,6 +291,9 @@ def help_text() -> str:
         "/report <id> — результат тестовой задачи\n"
         "/evidence <id> — SHA-256 доказательств\n"
         "/abort <id> — запрос остановки тестовой сессии\n"
+        "/team — состав команды (12 ИИ)\n"
+        "/team3, /team6, /team9, /team12 — состав команды\n"
+        "/role <код> — описание роли, например /role coder\n"
         "/panel — открыть inline-панель\n"
         "/task [текст] — отправить задачу Lead (режим планирования)\n"
         "/tasks — история задач\n"
@@ -367,6 +392,16 @@ def _submit_task(chat_id: int, user_id: int, prompt: str) -> None:
         send(chat_id, f"🔴 Задача {task_id} заблокирована. Причина: {error}\nЗапись сохранена; смотри /tasks.")
 
 
+def team_summary(tier: str) -> str:
+    tier = tier if tier in TEAM_TIER_ROLE_IDS else "12"
+    lines = [f"🤖 Команда из {tier} ИИ", "", "Роли и ответственность:"]
+    for index, role_id in enumerate(TEAM_TIER_ROLE_IDS[tier], 1):
+        name, purpose, _minimum = TEAM_ROLES[role_id]
+        lines.append(f"{index}. {name} — {purpose}")
+    lines.extend(["", "Важно: это каталог целевых ролей. Он не подтверждает, что все агенты OpenCode или маршруты моделей уже настроены.", "Текущий приём задач остаётся в режиме PLAN ONLY."])
+    return "\\n".join(lines)[:3500]
+
+
 def _format_tasks(chat_id: int) -> str:
     rows = TASK_STORE.list_for_chat(chat_id, 10)
     if not rows:
@@ -419,6 +454,17 @@ def handle(message: dict[str, Any]) -> None:
                 f"Сессии: {len(sessions) if isinstance(sessions, list) else 'получены'}\n"
                 f"Host Adapter: {adapter_state}",
             )
+        elif command in ("/team", "/team3", "/team6", "/team9", "/team12"):
+            tier = command.removeprefix("/team") or "12"
+            send(chat_id, team_summary(tier))
+        elif command == "/role":
+            parts = text.split(maxsplit=1)
+            role_id = parts[1].strip().lower() if len(parts) == 2 else ""
+            role = TEAM_ROLES.get(role_id)
+            if role:
+                send(chat_id, f"👤 {role[0]}\\n\\n{role[1]}\\n\\nВходит в команду от {role[2]} ИИ.\\nСтатус: роль в каталоге; наличие отдельного агента и маршрута модели требует проверки.")
+            else:
+                send(chat_id, "Укажи код роли: " + ", ".join(TEAM_ROLES))
         elif command == "/models":
             send(chat_id, model_summary(oc("/provider")))
         elif command == "/agents":
@@ -582,7 +628,29 @@ def _panel_render(screen: str, user_id: int, chat_id: int) -> tuple[str, list[li
         elif screen == "tm":
             agents = oc("/agent")
             providers = oc("/provider")
-            title = "👥 Команда и модели\n\n" + agent_summary(agents)[:1800] + "\n\n" + model_summary(providers)[:1300]
+            title = ("👥 Команда ИИ\\n\\nВыберите размер команды:"
+                     "\\n3 ИИ — ядро разработки и проверки"
+                     "\\n6 ИИ — исследования, дизайн и управление"
+                     "\\n9 ИИ — архитектура, DevOps и безопасность"
+                     "\\n12 ИИ — маркетинг, аналитика и контент"
+                     f"\\n\\nФактические агенты OpenCode: {len(agents) if isinstance(agents, list) else 'н/д'}"
+                     "\\n\\n" + model_summary(providers)[:900])
+            rows = [
+                [_panel_button("👥 Команда 3 ИИ", user_id, chat_id, "open:t3"),
+                 _panel_button("👥 Команда 6 ИИ", user_id, chat_id, "open:t6")],
+                [_panel_button("👥 Команда 9 ИИ", user_id, chat_id, "open:t9"),
+                 _panel_button("👥 Команда 12 ИИ", user_id, chat_id, "open:t12")],
+            ]
+        elif screen in {"t3", "t6", "t9", "t12"}:
+            tier = screen[1:]
+            title = team_summary(tier)
+            rows = [[_panel_button("ℹ️ " + TEAM_ROLES[rid][0], user_id, chat_id, "open:role_" + rid)]
+                    for rid in TEAM_TIER_ROLE_IDS[tier]]
+        elif screen.startswith("role_") and screen[5:] in TEAM_ROLES:
+            role = TEAM_ROLES[screen[5:]]
+            title = (f"👤 {role[0]}\\n\\n{role[1]}\\n\\n"
+                     f"Входит в команду от {role[2]} ИИ.\\n"
+                     "Статус: описание роли; отдельный агент и маршрут модели требуют настройки.")
         elif screen == "ss":
             sessions = oc("/session")
             title = "🧵 Активные сессии\n\n" + session_summary(sessions)
@@ -688,7 +756,7 @@ def handle_callback(query: dict[str, Any]) -> None:
     try:
         if action.startswith("open:"):
             screen = action.split(":", 1)[1]
-            if screen not in {"st", "tm", "ss", "nw", "ds", "rp", "qa"}:
+            if screen not in {"st", "tm", "ss", "nw", "ds", "rp", "qa", "t3", "t6", "t9", "t12", "role_lead", "role_coder", "role_auditor", "role_researcher", "role_designer", "role_manager", "role_architect", "role_devops", "role_security", "role_marketing", "role_analyst", "role_content"}:
                 screen = "mn"
             if stack[-1] != screen:
                 if len(stack) >= 10:
