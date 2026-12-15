@@ -10,7 +10,7 @@
 | jamp-pr626-src | `/root/jamp-pr626-src` | shared repository at `/root/JAMP-dashboard-run` | detached HEAD / `ebf4f0b` | worktree exists; status not independently checked | Linked worktree; inspect before use. |
 | ai-team-local | `/root/AI-TEAM` | none detected | n/a | local tooling directory | Contains `LLM-INVENTORY.md` and `rusturisto-telegram-control/bot.py`; not a Git repository at inspection. |
 | universal-ai-team | `/root/UNIVERSAL-AI-TEAM` | https://github.com/qwertymarketolog-lab/UNIVERSAL-AI-TEAM.git | `main` / `77aa15f` | clean; tracks `origin/main` | This central governance repository. |
-| bonusfera | локальная копия не подтверждена | https://github.com/qwertymarketolog-lab/BONUSFERA | `main` / `cf4a99e` (начальный коммит; последующие документы добавлены отдельными коммитами) | remote repository populated; public | БОНУСФЕРА — экосистема скидок, рублёвых и балльных вознаграждений, QR-подтверждения, кошелька дисконтных карт и розыгрышей. Статус: проектирование/демо; только синтетические данные. |
+| bonusfera | локальная копия не подтверждена | https://github.com/qwertymarketolog-lab/BONUSFERA | `main` / `84d8b9d` | remote repository populated; public | БОНУСФЕРА — экосистема скидок, рублёвых и балльных вознаграждений, QR-подтверждения, кошелька дисконтных карт и розыгрышей. Статус: проектирование/демо; только синтетические данные. |
 
 ## Confirmed JAMP worktree topology
 
