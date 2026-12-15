@@ -15,16 +15,22 @@ class TaskStore:
 
     def __init__(self, path: str | Path) -> None:
         self.path = Path(path).expanduser()
+        parent_existed = self.path.parent.exists()
         self.path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
-        try:
-            os.chmod(self.path.parent, 0o700)
-        except OSError:
-            pass
+        if not parent_existed:
+            try:
+                os.chmod(self.path.parent, 0o700)
+            except OSError:
+                pass
         self._initialize()
 
     @contextmanager
     def _connect(self):
-        conn = sqlite3.connect(self.path, timeout=10)
+        previous_umask = os.umask(0o077)
+        try:
+            conn = sqlite3.connect(self.path, timeout=10)
+        finally:
+            os.umask(previous_umask)
         conn.row_factory = sqlite3.Row
         try:
             try:
