@@ -1,5 +1,10 @@
+import sys
 import unittest
+from pathlib import Path
 
+# Load the policy module from its implementation directory without requiring
+# a package rename or changing the repository's existing import conventions.
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "integrations" / "audit-orchestrator"))
 from policy import ExecutionPolicy, ExecutionRequest, PolicyDenied, assert_execution_allowed
 
 
