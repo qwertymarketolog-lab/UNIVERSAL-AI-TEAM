@@ -37,12 +37,12 @@ def inventory_root(root: Path = ROOT) -> dict[str, Any]:
             truncated = True
             return
         try:
-            with os.scandir(directory) as iterator:
-                children = list(iterator)
+            iterator = os.scandir(directory)
         except (PermissionError, OSError):
             errors += 1
             return
-        for item in children:
+        with iterator:
+            for item in iterator:
             if entries >= MAX_ENTRIES:
                 truncated = True
                 return
@@ -82,8 +82,10 @@ def inventory_root(root: Path = ROOT) -> dict[str, Any]:
 
     visit(root, 0, "")
     largest = sorted(({"directory": name, **values} for name, values in totals.items()), key=lambda row: row["bytes"], reverse=True)[:MAX_RESULTS]
+    complete = errors == 0 and not truncated
     return {
-        "status": "VERIFIED_METADATA_ONLY", "root": "/root",
+        "status": "VERIFIED_METADATA_ONLY" if complete else "INCOMPLETE_METADATA",
+        "root": "/root",
         "entries_examined": entries, "directories": largest,
         "git_repositories": sorted(set(repos))[:MAX_RESULTS],
         "file_extensions": dict(extensions.most_common(20)),
