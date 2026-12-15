@@ -691,9 +691,9 @@
       "provider_id": null,
       "model_id": null,
       "input_price_rub_per_1m": 3,
-      "output_price_rub_per_1m": null,
+      "output_price_rub_per_1m": 0,
       "currency": "RUB",
-      "price_status": "incomplete-user-supplied",
+      "price_status": "user-supplied-input-price; official-Beget-output-price",
       "source": "Beget AI Gateway catalog text pasted by user on 2026-12-15",
       "catalog_tags": [
         "Дешёвая быстрая",
@@ -703,7 +703,9 @@
       "context_limit_tokens": 8000,
       "runtime_availability": "unverified",
       "tool_calling": null,
-      "role_assignments": []
+      "role_assignments": [],
+      "output_price_source": "Official Beget AI Gateway catalog page, checked 2026-12-16",
+      "price_date": "2026-12-16"
     }
   ],
   "validation_rules": [
@@ -715,16 +717,28 @@
     "Keep embedding models distinct from chat/generation models when building routing."
   ],
   "completion": {
-    "status": "incomplete",
+    "status": "catalog-transcribed; runtime IDs and dynamic sync not yet implemented",
     "model_entries": 34,
     "entries_with_missing_prices": [
       "Text Embedding 3 Small"
     ],
     "missing": [
-      "Output price for Text Embedding 3 Small: source text was cut off immediately after the price label.",
-      "Exact provider IDs and model IDs for every entry.",
-      "Independent runtime availability and capabilities verification."
+      "Exact API model IDs returned by authenticated GET /v1/models",
+      "A safe runtime catalog-sync implementation and tests",
+      "Verification of whether GET /v1/models exposes pricing fields or only model metadata"
     ],
-    "next_action": "Obtain the remainder of the Text Embedding 3 Small tariff line and exact API model identifiers; only then consider marking the catalog complete."
+    "next_action": "Implement read-only catalog discovery against GET /v1/models without invoking generation endpoints, then map exact returned IDs to this registry under explicit allowlist and budget gates."
+  },
+  "catalog_sync": {
+    "provider": "Beget AI Gateway",
+    "base_url": "https://api-llm.beget.com/v1",
+    "models_endpoint": "GET /v1/models",
+    "endpoint_source": "Official Beget AI Gateway documentation",
+    "auth": "Bearer API key supplied only at runtime through an existing secret manager/environment; never store the key in this repository",
+    "sync_policy": "Fetch catalog at runtime or on a controlled refresh; preserve a last-known snapshot for audit; do not treat this static JSON as authoritative for current availability or prices",
+    "safe_mode": "Catalog discovery must not call chat/completion or embeddings endpoints",
+    "model_id_mapping": "Use exact IDs returned by GET /v1/models; never derive IDs from display names",
+    "pricing_policy": "Prefer provider-returned/current catalog pricing when exposed; otherwise require explicit operator review before using a stored price",
+    "paid_execution_gate": "Even after catalog sync, paid generation remains disabled until separate explicit user authorization"
   }
 }
