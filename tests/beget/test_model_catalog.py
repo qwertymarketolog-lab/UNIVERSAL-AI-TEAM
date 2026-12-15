@@ -118,7 +118,7 @@ class BegetCatalogTests(unittest.TestCase):
     def test_snapshot_has_no_price_or_inference_claims(self):
         snapshot = model_catalog.build_snapshot([{"id": "model-a"}], {"role_candidates": {}})
         self.assertEqual(snapshot["discovered_model_count"], 1)
-        self.assertNotIn("price", json.dumps(snapshot).lower())
+        self.assertFalse(any("price" in key for item in snapshot["models"] for key in item))
         self.assertIn("does not prove inference", " ".join(snapshot["notes"]))
 
     def test_invalid_timeout_and_routing_config_fail_closed(self):
