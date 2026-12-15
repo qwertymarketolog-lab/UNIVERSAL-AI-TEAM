@@ -39,7 +39,7 @@ def _api_key(value: str | None) -> str:
     key = value if value is not None else os.environ.get("BEGET_API_KEY", "")
     if not isinstance(key, str) or not key.strip():
         raise CatalogError("BEGET_API_KEY is not configured")
-    if any(ch in key for ch in ("\\r", "\\n")):
+    if "\r" in key or "\n" in key:
         raise CatalogError("BEGET_API_KEY contains invalid characters")
     return key.strip()
 
