@@ -1,6 +1,10 @@
 import json
+import sys
 import unittest
 from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "integrations" / "opencode"))
 
 from model_selection import (
     ModelRuntime, RoutingError, build_team_route, classify_task,
@@ -8,7 +12,6 @@ from model_selection import (
 )
 
 
-ROOT = Path(__file__).resolve().parents[2]
 CONFIG = json.loads((ROOT / "config" / "model-routing.json").read_text(encoding="utf-8"))
 
 
