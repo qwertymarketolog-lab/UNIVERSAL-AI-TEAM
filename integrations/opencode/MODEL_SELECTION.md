@@ -20,3 +20,7 @@ The caller must supply `Mapping[str, ModelRuntime]` built from a fresh, trusted 
 ```bash
 python -m unittest discover -s tests/opencode -p 'test_model_selection.py' -v
 ```
+
+## Lead target: SOL 6.2
+
+The existing project target is recorded as `beget/gpt-6.2-sol` in `config/model-routing.json`. It is a declared candidate only. It is not runtime-verified and is not selectable by this free-only selector because its pricing status is paid. The selector will continue choosing an active, verified-free Lead candidate. No paid call or automatic paid fallback is enabled.
