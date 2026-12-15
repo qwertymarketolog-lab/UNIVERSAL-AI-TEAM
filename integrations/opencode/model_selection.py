@@ -128,7 +128,6 @@ def select_model(
     runtime: Mapping[str, ModelRuntime],
     *,
     required_capabilities: frozenset[str] = frozenset(),
-    allow_paid: bool = False,
 ) -> ModelChoice:
     """Choose the first role candidate that is active and policy-eligible.
 
@@ -151,8 +150,6 @@ def select_model(
         if not required_capabilities.issubset(status.capabilities):
             continue
         if status.pricing_status == "verified_free":
-            return ModelChoice(role, model_id, level, status.pricing_status)
-        if status.pricing_status == "verified_paid" and allow_paid:
             return ModelChoice(role, model_id, level, status.pricing_status)
 
     raise RoutingError(
@@ -182,7 +179,6 @@ def build_team_route(
             config,
             runtime,
             required_capabilities=capabilities.get(role, frozenset()),
-            allow_paid=False,
         )
         assignments.append({
             "role": role,
