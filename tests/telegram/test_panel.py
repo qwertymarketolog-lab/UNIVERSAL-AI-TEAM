@@ -10,6 +10,10 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "integrations" / "telegram-bot"))
 os.environ.setdefault("ALLOWED_USER_IDS", "123")
 os.environ.setdefault("ALLOWED_CHAT_IDS", "456")
+# Keep tests isolated from host-specific secret files, including on root-run CI.
+os.environ["RUSTURISTO_TELEGRAM_ENV"] = "/tmp/uat-test-telegram.env"
+os.environ["OPENCODE_ENV_FILE"] = "/tmp/uat-test-opencode.env"
+os.environ["ADAPTER_ENV_FILE"] = "/tmp/uat-test-adapter.env"
 
 import bot
 
