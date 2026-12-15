@@ -48,3 +48,36 @@ The bot responds synchronously while OpenCode works. This first slice routes to 
 - It does not dispatch Coder/Auditor/QA as a coordinated multi-agent workflow yet.
 - Task history is local to the Kali host, not synchronized to GitHub or cloud.
 - No changes are installed on Kali by a GitHub branch update. Deployment, service restart and live Telegram tests require separate owner approval.
+
+## Team catalogue and Telegram controls
+
+The inline panel exposes team-size screens for 3, 6, 9 and 12 logical roles.
+Commands:
+- `/team` or `/team12` — show the 12-role catalogue.
+- `/team3`, `/team6`, `/team9`, `/team12` — show the selected team composition.
+- `/role <role_id>` — show a role description (for example `/role coder`).
+- `/agents` — show agents actually returned by the local OpenCode API.
+- `/models` — show models actually returned by the local OpenCode provider API.
+
+Role IDs: `lead`, `coder`, `auditor`, `researcher`, `designer`, `manager`,
+`architect`, `devops`, `security`, `marketing`, `analyst`, `content`.
+
+Important: the team catalogue is a UI/role registry only. It does not claim that
+all 12 OpenCode agents exist, that model routing is configured, or that agents
+are already coordinated. Task intake remains PLAN ONLY and continues to use
+the configured planning agent until a separately implemented and verified
+multi-agent dispatcher is added. Selecting a team-size screen does not trigger
+execution or change server permissions.
+
+
+## Automatic task routing — implemented in branch, runtime unverified
+
+- `config/model-routing.json` is the machine-readable routing policy for six levels and 12 roles.
+- `integrations/telegram-bot/router.py` classifies task risk/complexity, adds domain-specific roles, and selects only candidates marked `active` by the local OpenCode `/provider` response.
+- Paid Beget models are disabled by default in the policy. There is no automatic paid fallback.
+- `/task` and ordinary private-chat task intake now calculate a route and include it in the Lead planning prompt and saved Telegram response.
+- The Lead is instructed to refine the proposed team and produce a handoff plan, but must not claim specialists have actually been launched.
+
+**Important boundary:** this is automatic *planning-time routing*, not yet multi-agent execution. The bot still sends one PLAN ONLY request to the configured OpenCode planning agent. No Coder/Auditor/QA child sessions are dispatched by this change; no files are modified by task intake. The Host Adapter remains unchanged.
+
+Tests: `tests/telegram-bot/test_router.py` covers risk escalation, role selection, active-model filtering, paid-model exclusion and HOLD behavior. Run with the repository's Telegram-bot test command on the target checkout before deployment.
