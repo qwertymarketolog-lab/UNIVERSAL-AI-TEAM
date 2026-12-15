@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - feature/github-project-registry
+      - fix/telegram-inline-home-panel
     paths:
       - "integrations/host-adapter/**"
       - "integrations/telegram-bot/**"
