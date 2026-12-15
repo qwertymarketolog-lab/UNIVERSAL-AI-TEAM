@@ -81,6 +81,12 @@ class ModelSelectionTests(unittest.TestCase):
         with self.assertRaises(RoutingError):
             select_model("lead", 1, CONFIG, runtime)
 
+    def test_sol_62_lead_target_is_declared_but_paid_and_denied(self):
+        sol = "beget/gpt-6.2-sol"
+        runtime = {sol: ModelRuntime(active=True, pricing_status="verified_paid")}
+        with self.assertRaises(RoutingError):
+            select_model("lead", 6, CONFIG, runtime)
+
     def test_unknown_pricing_denied(self):
         model = CONFIG["role_candidates"]["lead"][0]
         runtime = {model: ModelRuntime(active=True, pricing_status="unknown")}
@@ -94,6 +100,12 @@ class ModelSelectionTests(unittest.TestCase):
         with self.assertRaises(RoutingError):
             select_model("lead", 1, CONFIG, runtime,
                          required_capabilities=frozenset({"tools"}))
+
+    def test_critical_level_requires_critical_team_roles(self):
+        roles = roles_for_level(6, CONFIG)
+        self.assertIn("security", roles)
+        self.assertIn("devops", roles)
+        self.assertIn("auditor", roles)
 
     def test_route_is_plan_only_and_uses_level_roles(self):
         route = build_team_route("Исправь функцию", CONFIG, free_runtime())
