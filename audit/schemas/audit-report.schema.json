@@ -1,0 +1,39 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.invalid/uat/audit-report.schema.json",
+  "title": "UAT Independent Audit Report",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "run_id", "auditor", "repository", "commit_sha", "independent_first_pass", "findings"],
+  "properties": {
+    "schema_version": {"const": "1.0"},
+    "run_id": {"type": "string", "minLength": 1},
+    "auditor": {"enum": ["claude", "sol"]},
+    "model_id": {"type": ["string", "null"]},
+    "repository": {"type": "string", "minLength": 1},
+    "branch": {"type": "string", "minLength": 1},
+    "commit_sha": {"type": "string", "pattern": "^[0-9a-f]{40}$"},
+    "independent_first_pass": {"const": true},
+    "findings": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "title", "severity", "status", "target", "evidence", "recommendation", "acceptance_criteria"],
+        "properties": {
+          "id": {"type": "string", "pattern": "^[A-Z][A-Z0-9_-]+$"},
+          "title": {"type": "string", "minLength": 1},
+          "severity": {"enum": ["CRITICAL", "HIGH", "MEDIUM", "LOW", "INFO"]},
+          "status": {"enum": ["VERIFIED", "INFERRED", "UNVERIFIED", "UNKNOWN", "INCONCLUSIVE", "HOLD"]},
+          "target": {"type": "string", "minLength": 1},
+          "evidence": {"type": "array", "items": {"type": "string"}},
+          "reproduction": {"type": "array", "items": {"type": "string"}},
+          "impact": {"type": "string"},
+          "recommendation": {"type": "string", "minLength": 1},
+          "acceptance_criteria": {"type": "array", "minItems": 1, "items": {"type": "string"}}
+        }
+      }
+    },
+    "limitations": {"type": "array", "items": {"type": "string"}}
+  }
+}
