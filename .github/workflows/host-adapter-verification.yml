@@ -78,26 +78,16 @@ jobs:
           python - <<'PY'
           import json
           import os
-          import time
+          import urllib.error
           import urllib.parse
           import urllib.request
           from pathlib import Path
-          import sys
-
-          sys.path.insert(0, str(Path("integrations/host-adapter").resolve()))
-          from project_registry import Project
-          from project_security import opencode_permission_rules
 
           base = Path(os.environ["RUNTIME_ROOT"]).resolve()
           roots = [base / "project-alpha", base / "project-beta"]
           for root in roots:
               (root / "src").mkdir(parents=True)
               (root / "src" / "marker.txt").write_text(root.name, encoding="utf-8")
-
-          projects = [
-              Project("alpha", "Alpha", roots[0], ("src/**",), frozenset({"read", "list", "glob", "grep"}), "https://github.com/example/alpha", ("main",)),
-              Project("beta", "Beta", roots[1], ("src/**",), frozenset({"read", "list", "glob", "grep"}), "https://github.com/example/beta", ("main",)),
-          ]
 
           def request(method, path, payload=None):
               body = json.dumps(payload).encode() if payload is not None else None
@@ -107,43 +97,48 @@ jobs:
                   method=method,
                   headers={"Content-Type": "application/json"},
               )
-              with urllib.request.urlopen(req, timeout=20) as response:
-                  raw = response.read()
-                  return json.loads(raw) if raw else None
+              try:
+                  with urllib.request.urlopen(req, timeout=20) as response:
+                      raw = response.read()
+                      return json.loads(raw) if raw else None
+              except urllib.error.HTTPError as exc:
+                  detail = exc.read().decode("utf-8", errors="replace")
+                  raise AssertionError(
+                      f"OpenCode API {method} {path} returned HTTP {exc.code}: {detail}"
+                  ) from exc
 
           sessions = []
-          for project in projects:
-              query = urllib.parse.urlencode({"directory": str(project.root)})
+          for index, root in enumerate(roots):
+              query = urllib.parse.urlencode({"directory": str(root)})
+              # OpenCode 1.19.6 session.create accepts the session metadata here.
+              # Agent and permission are not create-session fields in this API version.
               result = request("POST", "/session?" + query, {
-                  "title": "CI isolation " + project.project_id,
-                  "agent": "explore",
-                  "permission": opencode_permission_rules(project),
+                  "title": "CI isolation project-" + ("alpha" if index == 0 else "beta")
               })
               if not isinstance(result, dict) or not result.get("id"):
-                  raise AssertionError(f"OpenCode did not create a session for {project.project_id}: {result!r}")
+                  raise AssertionError(f"OpenCode did not create a session for {root.name}: {result!r}")
               sessions.append(result["id"])
 
           if sessions[0] == sessions[1]:
               raise AssertionError("Two projects unexpectedly received the same OpenCode session ID")
 
-          for project, session_id in zip(projects, sessions):
-              query = urllib.parse.urlencode({"directory": str(project.root)})
+          for index, (root, session_id) in enumerate(zip(roots, sessions)):
+              query = urllib.parse.urlencode({"directory": str(root)})
               listed = request("GET", "/session?" + query)
               if not isinstance(listed, list):
-                  raise AssertionError(f"Unexpected V1 session-list response: {listed!r}")
+                  raise AssertionError(f"Unexpected session-list response for {root}: {listed!r}")
               ids = {item.get("id") for item in listed if isinstance(item, dict)}
               if session_id not in ids:
-                  raise AssertionError(f"Session {session_id} was not listed under its own root {project.root}")
-              other_id = sessions[1] if session_id == sessions[0] else sessions[0]
+                  raise AssertionError(f"Session {session_id} was not listed under its own root {root}")
+              other_id = sessions[1 - index]
               if other_id in ids:
-                  raise AssertionError(f"Cross-project session leakage: {other_id} appeared under {project.root}")
+                  raise AssertionError(f"Cross-project session leakage: {other_id} appeared under {root}")
 
           print(json.dumps({
               "opencode_version": "1.19.6",
               "session_ids": sessions,
               "project_roots": [str(root) for root in roots],
-              "permission_payload": "accepted",
-              "directory_filter": "isolated",
+              "session_directory_isolation": "passed",
           }, indent=2))
           PY
       - name: Stop disposable OpenCode server
