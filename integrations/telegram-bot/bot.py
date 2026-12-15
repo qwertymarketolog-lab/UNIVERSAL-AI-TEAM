@@ -399,7 +399,7 @@ def team_summary(tier: str) -> str:
         name, purpose, _minimum = TEAM_ROLES[role_id]
         lines.append(f"{index}. {name} — {purpose}")
     lines.extend(["", "Важно: это каталог целевых ролей. Он не подтверждает, что все агенты OpenCode или маршруты моделей уже настроены.", "Текущий приём задач остаётся в режиме PLAN ONLY."])
-    return "\\n".join(lines)[:3500]
+    return "\n".join(lines)[:3500]
 
 
 def _format_tasks(chat_id: int) -> str:
@@ -462,7 +462,7 @@ def handle(message: dict[str, Any]) -> None:
             role_id = parts[1].strip().lower() if len(parts) == 2 else ""
             role = TEAM_ROLES.get(role_id)
             if role:
-                send(chat_id, f"👤 {role[0]}\\n\\n{role[1]}\\n\\nВходит в команду от {role[2]} ИИ.\\nСтатус: роль в каталоге; наличие отдельного агента и маршрута модели требует проверки.")
+                send(chat_id, f"👤 {role[0]}\n\n{role[1]}\n\nВходит в команду от {role[2]} ИИ.\nСтатус: роль в каталоге; наличие отдельного агента и маршрута модели требует проверки.")
             else:
                 send(chat_id, "Укажи код роли: " + ", ".join(TEAM_ROLES))
         elif command == "/models":
@@ -628,13 +628,13 @@ def _panel_render(screen: str, user_id: int, chat_id: int) -> tuple[str, list[li
         elif screen == "tm":
             agents = oc("/agent")
             providers = oc("/provider")
-            title = ("👥 Команда ИИ\\n\\nВыберите размер команды:"
-                     "\\n3 ИИ — ядро разработки и проверки"
-                     "\\n6 ИИ — исследования, дизайн и управление"
-                     "\\n9 ИИ — архитектура, DevOps и безопасность"
-                     "\\n12 ИИ — маркетинг, аналитика и контент"
-                     f"\\n\\nФактические агенты OpenCode: {len(agents) if isinstance(agents, list) else 'н/д'}"
-                     "\\n\\n" + model_summary(providers)[:900])
+            title = ("👥 Команда ИИ\n\nВыберите размер команды:"
+                     "\n3 ИИ — ядро разработки и проверки"
+                     "\n6 ИИ — исследования, дизайн и управление"
+                     "\n9 ИИ — архитектура, DevOps и безопасность"
+                     "\n12 ИИ — маркетинг, аналитика и контент"
+                     f"\n\nФактические агенты OpenCode: {len(agents) if isinstance(agents, list) else 'н/д'}"
+                     "\n\n" + model_summary(providers)[:900])
             rows = [
                 [_panel_button("👥 Команда 3 ИИ", user_id, chat_id, "open:t3"),
                  _panel_button("👥 Команда 6 ИИ", user_id, chat_id, "open:t6")],
@@ -648,8 +648,8 @@ def _panel_render(screen: str, user_id: int, chat_id: int) -> tuple[str, list[li
                     for rid in TEAM_TIER_ROLE_IDS[tier]]
         elif screen.startswith("role_") and screen[5:] in TEAM_ROLES:
             role = TEAM_ROLES[screen[5:]]
-            title = (f"👤 {role[0]}\\n\\n{role[1]}\\n\\n"
-                     f"Входит в команду от {role[2]} ИИ.\\n"
+            title = (f"👤 {role[0]}\n\n{role[1]}\n\n"
+                     f"Входит в команду от {role[2]} ИИ.\n"
                      "Статус: описание роли; отдельный агент и маршрут модели требуют настройки.")
         elif screen == "ss":
             sessions = oc("/session")
@@ -770,7 +770,7 @@ def handle_callback(query: dict[str, Any]) -> None:
                 PANEL_INPUT.discard(chat_id)
         elif action.startswith("refresh:"):
             screen = action.split(":", 1)[1]
-            if screen not in {"mn", "st", "tm", "ss", "nw", "ds", "rp", "qa"}:
+            if screen not in {"mn", "st", "tm", "ss", "nw", "ds", "rp", "qa", "t3", "t6", "t9", "t12", "role_lead", "role_coder", "role_auditor", "role_researcher", "role_designer", "role_manager", "role_architect", "role_devops", "role_security", "role_marketing", "role_analyst", "role_content"}:
                 screen = stack[-1]
         else:
             screen = stack[-1]
