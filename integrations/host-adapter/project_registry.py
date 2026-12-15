@@ -4,7 +4,7 @@ import json
 import os
 import re
 from dataclasses import dataclass
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from typing import Any
 
 class RegistryError(ValueError):
@@ -33,8 +33,8 @@ def _validate_record(record: Any, source: Path) -> dict[str, Any]:
     if not isinstance(record, dict):
         raise RegistryError(f"Invalid registry record: {source.name}")
     required = {"schema_version", "project_id", "display_name", "github", "local", "access", "status", "verification"}
-    if not required.issubset(record):
-        raise RegistryError(f"Incomplete registry record: {source.name}")
+    if not required.issubset(record) or record.get("schema_version") != 1:
+        raise RegistryError(f"Incomplete or unsupported registry record: {source.name}")
     project_id = record.get("project_id")
     if not isinstance(project_id, str) or not PROJECT_ID_RE.fullmatch(project_id):
         raise RegistryError(f"Invalid project ID in {source.name}")
@@ -51,6 +51,11 @@ def _validate_record(record: Any, source: Path) -> dict[str, Any]:
     paths, operations = access.get("allowed_paths"), access.get("allowed_operations")
     if not isinstance(paths, list) or not all(isinstance(x, str) and x for x in paths):
         raise RegistryError(f"Invalid allowed paths: {source.name}")
+    for pattern in paths:
+        if "\\x00" in pattern or "\\\\" in pattern or pattern.startswith("/"):
+            raise RegistryError(f"Unsafe allowed path pattern: {source.name}")
+        if any(part in (".", "..") for part in PurePosixPath(pattern).parts):
+            raise RegistryError(f"Unsafe allowed path pattern: {source.name}")
     if not isinstance(operations, list) or not set(operations).issubset(READ_ONLY_OPERATIONS):
         raise RegistryError(f"Unsupported operation in {source.name}")
     if access.get("execution_enabled") is not False:

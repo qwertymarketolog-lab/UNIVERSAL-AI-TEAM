@@ -1,8 +1,11 @@
 from __future__ import annotations
 import json
+import sys
 import tempfile
 import unittest
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'integrations' / 'host-adapter'))
 from audit import audit_event
 from project_registry import RegistryError, resolve_project
 from project_security import AccessDenied, authorize_path, assert_session_project
@@ -39,6 +42,9 @@ class RegistrySecurityTests(unittest.TestCase):
         with self.assertRaises(RegistryError): self.project()
     def test_empty_path_allowlist_denies_all(self):
         self.put(paths=[])
+        with self.assertRaises(RegistryError): self.project()
+    def test_unsafe_registry_path_pattern_is_rejected(self):
+        self.put(paths=["../outside/**"])
         with self.assertRaises(RegistryError): self.project()
     def test_allowed_path_resolves_inside_project(self):
         self.put()

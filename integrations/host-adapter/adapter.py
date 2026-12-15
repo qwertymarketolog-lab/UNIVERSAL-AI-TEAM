@@ -135,7 +135,7 @@ def load_record(sid: str) -> tuple[Path, dict[str, Any]]:
         project_id = record.get("project")
         project = resolve_project(project_id)
         assert_session_project(project, project_id, record.get("directory", ""))
-    except (OSError, json.JSONDecodeError, RegistryError, AccessDenied, AttributeError) as exc:
+    except (OSError, json.JSONDecodeError, RegistryError, AccessDenied, AttributeError, TypeError) as exc:
         raise ValueError("Session project is no longer authorized") from exc
     return path, record
 

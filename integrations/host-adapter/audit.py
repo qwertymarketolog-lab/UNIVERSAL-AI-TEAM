@@ -2,6 +2,7 @@
 from __future__ import annotations
 import json
 import os
+import stat
 import time
 from pathlib import Path
 from typing import Any
@@ -17,8 +18,11 @@ def audit_event(event: str, *, project_id: str | None = None, operation: str,
     if path is not None:
         record["path"] = path
     raw = (json.dumps(record, sort_keys=True, separators=(",", ":")) + "\n").encode()
-    fd = os.open(target, os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600)
+    flags = os.O_WRONLY | os.O_CREAT | os.O_APPEND | getattr(os, "O_NOFOLLOW", 0)
+    fd = os.open(target, flags, 0o600)
     try:
+        if not stat.S_ISREG(os.fstat(fd).st_mode):
+            raise OSError("Audit target is not a regular file")
         os.write(fd, raw)
     finally:
         os.close(fd)
