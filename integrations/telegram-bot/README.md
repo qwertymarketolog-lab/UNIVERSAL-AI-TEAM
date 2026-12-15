@@ -6,7 +6,7 @@ This is the repository implementation for the Kali Telegram/OpenCode bot.
 
 - Private-chat and user/chat allowlist checks.
 - Read-only OpenCode status, models, agents and session commands.
-- /task [text] or the New Task panel action submits a request to the configured OpenCode planning agent.
+- Any ordinary private-chat message, /task [text], or the New Task panel action submits a request to the configured OpenCode planning agent.
 - The task is bound to the fixed OPENCODE_TASK_PROJECT_DIR working directory.
 - The bot creates an OpenCode session, sends the task in PLAN ONLY mode and returns the model response to Telegram.
 - SQLite stores task ID, chat/user IDs, project directory, OpenCode session ID, status, prompt, response and error.
@@ -33,13 +33,14 @@ Task intake:
 
 ## User commands
 
+- Send an ordinary message — submit it as a task.
 - /task — enter task text on the next message.
 - /task <text> — submit immediately.
 - /tasks — list the latest ten tasks in this private chat.
 - /task_result <task_id> — resend a saved response.
 - /panel → New Task — same task intake flow.
 
-The bot responds synchronously while OpenCode works. Long tasks can delay processing of other Telegram updates; a durable background worker/queue is a later phase.
+The bot responds synchronously while OpenCode works. This first slice routes to the OpenCode plan agent, not yet to a multi-agent Lead/Coder/Auditor/QA orchestrator. Long tasks can delay processing of other Telegram updates; a durable background worker/queue is a later phase.
 
 ## Safety and limitations
 
