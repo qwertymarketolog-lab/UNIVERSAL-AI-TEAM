@@ -52,7 +52,7 @@ def _validate_record(record: Any, source: Path) -> dict[str, Any]:
     if not isinstance(paths, list) or not all(isinstance(x, str) and x for x in paths):
         raise RegistryError(f"Invalid allowed paths: {source.name}")
     for pattern in paths:
-        if "\\x00" in pattern or "\\\\" in pattern or pattern.startswith("/"):
+        if "\x00" in pattern or "\\" in pattern or pattern.startswith("/"):
             raise RegistryError(f"Unsafe allowed path pattern: {source.name}")
         if any(part in (".", "..") for part in PurePosixPath(pattern).parts):
             raise RegistryError(f"Unsafe allowed path pattern: {source.name}")
