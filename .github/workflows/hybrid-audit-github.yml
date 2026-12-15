@@ -1,0 +1,34 @@
+name: Hybrid Audit GitHub Adapter
+
+on:
+  push:
+    branches:
+      - feat/six-level-model-routing
+    paths:
+      - "integrations/audit-orchestrator/**"
+      - "tests/audit-orchestrator/**"
+      - ".github/workflows/hybrid-audit-github.yml"
+  pull_request:
+    paths:
+      - "integrations/audit-orchestrator/**"
+      - "tests/audit-orchestrator/**"
+      - ".github/workflows/hybrid-audit-github.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  adapter-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Compile adapter
+        run: |
+          python -m py_compile integrations/audit-orchestrator/schema_validation.py
+          python -m py_compile integrations/audit-orchestrator/github_client.py
+      - name: Run mocked GitHub adapter tests
+        run: python -m unittest discover -s tests/audit-orchestrator -v
