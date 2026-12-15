@@ -90,8 +90,12 @@ def validate_implementation_task(value: Any) -> dict[str, Any]:
     _sha(obj["base_commit_sha"], "base_commit_sha")
     if obj["status"] not in TASK_STATES:
         raise SchemaValidationError("invalid implementation task status")
-    if obj["approved_by_owner"] is not False:
-        raise SchemaValidationError("owner approval must be recorded separately; schema default is false")
+    if not isinstance(obj["approved_by_owner"], bool):
+        raise SchemaValidationError("approved_by_owner must be a boolean")
+    if obj["status"] in {"READY", "RUNNING", "REVIEW", "ACCEPTED"} and obj["approved_by_owner"] is not True:
+        raise SchemaValidationError(f"status {obj['status']} requires explicit owner approval")
+    if obj["approved_by_owner"]:
+        _string(obj.get("approval_reference"), "approval_reference")
     if obj["paid_inference"] is not False or obj["automatic_paid_fallback"] is not False:
         raise SchemaValidationError("paid inference and automatic paid fallback are disabled")
     for field in ("approved_finding_ids", "allowed_paths", "forbidden_paths",
