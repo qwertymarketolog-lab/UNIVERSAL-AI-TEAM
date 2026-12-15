@@ -336,20 +336,28 @@ def _submit_task(chat_id: int, user_id: int, prompt: str) -> None:
             "только опиши его и запроси отдельное подтверждение владельца.\n\n"
             "ЗАДАЧА ПОЛЬЗОВАТЕЛЯ:\n" + prompt
         )
-        # Switch the session agent through its dedicated endpoint. Passing
-        # "agent" inline to /message has produced empty synchronous replies in
-        # affected OpenCode releases; keep the message request body minimal.
-        oc_post(
-            "/session/" + urllib.parse.quote(session_id, safe="") + "/agent",
-            {"agent": TASK_AGENT},
-        )
+        # OpenCode 1.19.6 accepts the agent selector on the message payload.
+        # Some builds return an empty synchronous body with an explicit agent;
+        # in that case read the persisted session transcript as the fallback.
+        session_path = "/session/" + urllib.parse.quote(session_id, safe="")
         result = oc_post(
-            "/session/" + urllib.parse.quote(session_id, safe="") + "/message",
-            {"parts": [{"type": "text", "text": instruction}]},
+            session_path + "/message",
+            {"agent": TASK_AGENT, "parts": [{"type": "text", "text": instruction}]},
         )
         response = _extract_opencode_text(result)
         if not response:
-            response = json.dumps(result, ensure_ascii=False)[:12000]
+            messages = oc(session_path + "/message?limit=20")
+            if isinstance(messages, list):
+                for item in reversed(messages):
+                    if not isinstance(item, dict):
+                        continue
+                    info = item.get("info", {})
+                    if isinstance(info, dict) and info.get("role") == "assistant":
+                        response = _extract_opencode_text(item)
+                        if response:
+                            break
+        if not response:
+            raise RuntimeError("OpenCode завершил запрос, но текстовый ответ не найден в истории сессии.")
         TASK_STORE.update(task_id, status="DONE", response=response)
         send(chat_id, f"🟢 Задача {task_id} завершена. Ответ сохранён в локальной истории.")
         _send_long(chat_id, response)
