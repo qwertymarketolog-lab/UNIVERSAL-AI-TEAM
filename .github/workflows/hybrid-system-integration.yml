@@ -1,0 +1,41 @@
+name: Hybrid System Integration
+
+on:
+  push:
+    branches:
+      - feat/six-level-model-routing
+    paths:
+      - "config/model-routing.json"
+      - "integrations/opencode/model_selection.py"
+      - "integrations/audit-orchestrator/**"
+      - "tests/integration/**"
+      - ".github/workflows/hybrid-system-integration.yml"
+  pull_request:
+    paths:
+      - "config/model-routing.json"
+      - "integrations/opencode/model_selection.py"
+      - "integrations/audit-orchestrator/**"
+      - "tests/integration/**"
+      - ".github/workflows/hybrid-system-integration.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  full-system-test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Validate configuration
+        run: python -m json.tool config/model-routing.json > /dev/null
+      - name: Compile system components
+        run: |
+          python -m py_compile integrations/opencode/model_selection.py
+          python -m py_compile integrations/audit-orchestrator/schema_validation.py
+          python -m py_compile integrations/audit-orchestrator/github_client.py
+      - name: Run single hybrid integration suite
+        run: python -m unittest discover -s tests/integration -p 'test_hybrid_system.py' -v
