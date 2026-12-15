@@ -43,42 +43,42 @@ def inventory_root(root: Path = ROOT) -> dict[str, Any]:
             return
         with iterator:
             for item in iterator:
-            if entries >= MAX_ENTRIES:
-                truncated = True
-                return
-            name = item.name
-            if _sensitive(name):
-                continue
-            try:
-                mode = item.stat(follow_symlinks=False).st_mode
-                entries += 1
-                if stat.S_ISLNK(mode):
+                if entries >= MAX_ENTRIES:
+                    truncated = True
+                    return
+                name = item.name
+                if _sensitive(name):
                     continue
-                if stat.S_ISDIR(mode):
-                    if name in EXCLUDED_DIRS:
+                try:
+                    mode = item.stat(follow_symlinks=False).st_mode
+                    entries += 1
+                    if stat.S_ISLNK(mode):
                         continue
-                    if name == ".git":
-                        repos.append(str(Path(item.path).parent.relative_to(root)))
-                        continue
-                    if depth == 0:
-                        child_bucket = name
-                        totals.setdefault(child_bucket, {"bytes": 0, "files": 0, "dirs": 0})
-                    else:
-                        child_bucket = bucket
-                    if bucket in totals:
-                        totals[bucket]["dirs"] += 1
-                    visit(Path(item.path), depth + 1, child_bucket)
-                elif stat.S_ISREG(mode):
-                    size = item.stat(follow_symlinks=False).st_size
-                    if bucket:
-                        totals.setdefault(bucket, {"bytes": 0, "files": 0, "dirs": 0})
-                        totals[bucket]["bytes"] += size
-                        totals[bucket]["files"] += 1
-                    suffix = Path(name).suffix.lower()
-                    if suffix and len(suffix) <= 12:
-                        extensions[suffix] += 1
-            except (PermissionError, OSError):
-                errors += 1
+                    if stat.S_ISDIR(mode):
+                        if name in EXCLUDED_DIRS:
+                            continue
+                        if name == ".git":
+                            repos.append(str(Path(item.path).parent.relative_to(root)))
+                            continue
+                        if depth == 0:
+                            child_bucket = name
+                            totals.setdefault(child_bucket, {"bytes": 0, "files": 0, "dirs": 0})
+                        else:
+                            child_bucket = bucket
+                        if bucket in totals:
+                            totals[bucket]["dirs"] += 1
+                        visit(Path(item.path), depth + 1, child_bucket)
+                    elif stat.S_ISREG(mode):
+                        size = item.stat(follow_symlinks=False).st_size
+                        if bucket:
+                            totals.setdefault(bucket, {"bytes": 0, "files": 0, "dirs": 0})
+                            totals[bucket]["bytes"] += size
+                            totals[bucket]["files"] += 1
+                        suffix = Path(name).suffix.lower()
+                        if suffix and len(suffix) <= 12:
+                            extensions[suffix] += 1
+                except (PermissionError, OSError):
+                    errors += 1
 
     visit(root, 0, "")
     largest = sorted(({"directory": name, **values} for name, values in totals.items()), key=lambda row: row["bytes"], reverse=True)[:MAX_RESULTS]
