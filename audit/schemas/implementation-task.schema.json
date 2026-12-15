@@ -1,0 +1,23 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.invalid/uat/implementation-task.schema.json",
+  "title": "UAT Owner-Approved Implementation Task",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["task_id", "status", "repository", "base_commit_sha", "branch", "approved_by_owner", "approved_finding_ids", "allowed_paths", "forbidden_paths", "allowed_models", "paid_inference", "automatic_paid_fallback", "acceptance_criteria"],
+  "properties": {
+    "task_id": {"type": "string", "minLength": 1},
+    "status": {"enum": ["PROPOSED", "READY", "RUNNING", "BLOCKED", "REVIEW", "ACCEPTED", "REJECTED", "CANCELLED"]},
+    "repository": {"type": "string", "minLength": 1},
+    "base_commit_sha": {"type": "string", "pattern": "^[0-9a-f]{40}$"},
+    "branch": {"type": "string", "minLength": 1},
+    "approved_by_owner": {"const": false},
+    "approved_finding_ids": {"type": "array", "items": {"type": "string"}},
+    "allowed_paths": {"type": "array", "items": {"type": "string"}},
+    "forbidden_paths": {"type": "array", "items": {"type": "string"}},
+    "allowed_models": {"type": "array", "items": {"type": "string"}},
+    "paid_inference": {"const": false},
+    "automatic_paid_fallback": {"const": false},
+    "acceptance_criteria": {"type": "array", "items": {"type": "string"}}
+  }
+}
