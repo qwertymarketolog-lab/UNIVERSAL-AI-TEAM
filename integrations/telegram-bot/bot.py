@@ -264,17 +264,21 @@ def handle(message: dict[str, Any]) -> None:
     if _panel_handle_text(message):
         return
     command = text.split()[0].split("@")[0].lower()
-    if command == "/panel":
+    if command in ("/start", "/panel"):
         PANEL_INPUT.discard(chat_id)
         PANEL_STACKS[chat_id] = ["mn"]
         try:
             _panel_send(chat_id, message["from"]["id"], "mn")
         except Exception as exc:
             print("Panel open error:", type(exc).__name__, flush=True)
+            try:
+                send(chat_id, "Не удалось открыть панель. " + panel_error_detail(exc))
+            except Exception:
+                pass
         return
 
     try:
-        if command in ("/start", "/help"):
+        if command == "/help":
             send(chat_id, help_text())
         elif command == "/whoami":
             sender_id = message["from"]["id"]
@@ -413,15 +417,18 @@ def _panel_render(screen: str, user_id: int, chat_id: int) -> tuple[str, list[li
     rows: list[list[dict[str, str]]] = []
     try:
         if screen == "mn":
-            title = "🤖 UNIVERSAL-AI-TEAM\nПанель управления\n\nВыберите раздел:"
+            title = ("🤖 UNIVERSAL-AI-TEAM\n"
+                     "Главная панель управления\n\n"
+                     "Выберите проект или раздел:")
             rows = [
-                [_panel_button("📊 Статус системы", user_id, chat_id, "open:st")],
-                [_panel_button("👥 Команда и модели", user_id, chat_id, "open:tm")],
-                [_panel_button("🧵 Активные сессии", user_id, chat_id, "open:ss")],
-                [_panel_button("🆕 Новая задача", user_id, chat_id, "open:nw")],
-                [_panel_button("🎨 Дизайнер", user_id, chat_id, "open:ds")],
-                [_panel_button("📄 Отчёты и результаты", user_id, chat_id, "open:rp")],
-                [_panel_button("🧪 Проверка QA", user_id, chat_id, "open:qa")],
+                [_panel_button("📁 Проекты", user_id, chat_id, "open:pr")],
+                [
+                    _panel_button("🤖 Агенты", user_id, chat_id, "open:ag"),
+                    _panel_button("🧠 Модели", user_id, chat_id, "open:md"),
+                ],
+                [_panel_button("📋 Задачи", user_id, chat_id, "open:nw")],
+                [_panel_button("📊 Отчёты и QA", user_id, chat_id, "open:rp")],
+                [_panel_button("⚙️ Состояние системы", user_id, chat_id, "open:st")],
             ]
         elif screen == "st":
             health = oc("/global/health")
@@ -434,6 +441,32 @@ def _panel_render(screen: str, user_id: int, chat_id: int) -> tuple[str, list[li
                      f"Сессии: {len(sessions) if isinstance(sessions, list) else 'н/д'}\n"
                      "Telegram: 🟢 панель активна\n"
                      "Режим исполнения: 🔒 read-only")
+        elif screen == "pr":
+            title = ("📁 Проекты\n\n"
+                     "Выберите зарегистрированный проект. Сейчас это информационный "
+                     "экран: переключение рабочего контекста ещё не подключено.")
+            rows = [
+                [_panel_button("RUSTURISTO · read-only", user_id, chat_id, "project:rusturisto")],
+                [_panel_button("BONUSFERA · read-only", user_id, chat_id, "project:bonusfera")],
+            ]
+        elif screen == "pj_rusturisto":
+            title = ("📁 RUSTURISTO\n\n"
+                     "Статус реестра: registered_unverified\n"
+                     "Разрешённые пути: не настроены\n"
+                     "Исполнение задач: отключено\n\n"
+                     "Это карточка проекта. Она не переключает OpenCode и не запускает задачи.")
+        elif screen == "pj_bonusfera":
+            title = ("📁 BONUSFERA\n\n"
+                     "Статус реестра: registered_unverified\n"
+                     "Разрешённые пути: не настроены\n"
+                     "Исполнение задач: отключено\n\n"
+                     "Это карточка проекта. Она не переключает OpenCode и не запускает задачи.")
+        elif screen == "ag":
+            agents = oc("/agent")
+            title = "🤖 Агенты OpenCode\n\n" + agent_summary(agents)
+        elif screen == "md":
+            providers = oc("/provider")
+            title = "🧠 Модели OpenCode\n\n" + model_summary(providers)
         elif screen == "tm":
             agents = oc("/agent")
             providers = oc("/provider")
@@ -455,11 +488,12 @@ def _panel_render(screen: str, user_id: int, chat_id: int) -> tuple[str, list[li
                      "не отчёт о выполненных дизайн-задачах.")
         elif screen == "rp":
             sessions = oc("/session")
-            title = ("📄 Отчёты и результаты\n\n"
+            title = ("📊 Отчёты и QA\n\n"
                      "Доступная фактическая активность OpenCode:\n"
                      + session_summary(sessions)
-                     + "\n\nОтдельный источник формальных отчётов и артефактов "
-                     "в текущей интеграции не подключён.")
+                     + "\n\nФормальные отчёты, артефакты и вердикты QA "
+                     "отдельным API пока не подключены.")
+            rows = [[_panel_button("🧪 Состояние QA", user_id, chat_id, "open:qa")]]
         elif screen == "qa":
             agents = oc("/agent")
             sessions = oc("/session")
@@ -543,8 +577,19 @@ def handle_callback(query: dict[str, Any]) -> None:
     try:
         if action.startswith("open:"):
             screen = action.split(":", 1)[1]
-            if screen not in {"st", "tm", "ss", "nw", "ds", "rp", "qa"}:
+            if screen not in {"st", "tm", "ss", "nw", "ds", "rp", "qa", "pr", "ag", "md"}:
                 screen = "mn"
+            if stack[-1] != screen:
+                if len(stack) >= 10:
+                    stack.pop(1)
+                stack.append(screen)
+        elif action.startswith("project:"):
+            project_id = action.split(":", 1)[1]
+            project_screens = {
+                "rusturisto": "pj_rusturisto",
+                "bonusfera": "pj_bonusfera",
+            }
+            screen = project_screens.get(project_id, "pr")
             if stack[-1] != screen:
                 if len(stack) >= 10:
                     stack.pop(1)
@@ -557,7 +602,7 @@ def handle_callback(query: dict[str, Any]) -> None:
                 PANEL_INPUT.discard(chat_id)
         elif action.startswith("refresh:"):
             screen = action.split(":", 1)[1]
-            if screen not in {"mn", "st", "tm", "ss", "nw", "ds", "rp", "qa"}:
+            if screen not in {"mn", "st", "tm", "ss", "nw", "ds", "rp", "qa", "pr", "ag", "md", "pj_rusturisto", "pj_bonusfera"}:
                 screen = stack[-1]
         else:
             screen = stack[-1]
