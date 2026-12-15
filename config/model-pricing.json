@@ -1,0 +1,129 @@
+{
+  "schema_version": 1,
+  "catalog_name": "UNIVERSAL-AI-TEAM model pricing registry",
+  "currency": "RUB",
+  "price_unit": "per_1m_tokens",
+  "catalog_complete": false,
+  "last_known_price_date": "2026-12-15",
+  "source_policy": {
+    "description": "Prices below are transcribed from the user-provided Beget AI Gateway price information recorded in the project conversation.",
+    "original_full_catalog_available_in_this_commit": false,
+    "unknown_values_policy": "Use null for unknown provider IDs, model IDs, prices, capabilities, limits, and runtime availability. Never infer or fabricate them.",
+    "verification_required_before_paid_call": true
+  },
+  "budget_policy": {
+    "experimental_budget_rub": 500,
+    "monthly_limit_rub": 2000,
+    "experimental_budget_included_in_monthly_limit": true,
+    "paid_mode_target": "automatic_within_approved_limits",
+    "real_paid_calls_authorized": false,
+    "balance_topups_authorized": false,
+    "automatic_paid_fallback_enabled": false,
+    "note": "The target operating policy is approved, but real paid calls and balance top-ups still require separate explicit user authorization."
+  },
+  "pricing": [
+    {
+      "display_name": "GLM 5.3 Flash",
+      "provider": "Beget AI Gateway",
+      "provider_id": null,
+      "model_id": null,
+      "input_price_rub_per_1m": 5,
+      "output_price_rub_per_1m": 10,
+      "currency": "RUB",
+      "price_status": "user-provided-preliminary",
+      "model_status": "preliminary-candidate",
+      "price_date": "2026-12-15",
+      "source": "user-provided project conversation",
+      "runtime_availability": "unverified",
+      "tool_calling": null,
+      "context_limit_tokens": null,
+      "role_assignments": []
+    },
+    {
+      "display_name": "DeepSeek V4.1 Flash",
+      "provider": "Beget AI Gateway",
+      "provider_id": null,
+      "model_id": null,
+      "input_price_rub_per_1m": 4,
+      "output_price_rub_per_1m": 32,
+      "currency": "RUB",
+      "price_status": "user-provided-preliminary",
+      "model_status": "preliminary-candidate",
+      "price_date": "2026-12-15",
+      "source": "user-provided project conversation",
+      "runtime_availability": "unverified",
+      "tool_calling": null,
+      "context_limit_tokens": null,
+      "role_assignments": []
+    },
+    {
+      "display_name": "DeepSeek V4 Pro 0813",
+      "provider": "Beget AI Gateway",
+      "provider_id": null,
+      "model_id": null,
+      "input_price_rub_per_1m": 67,
+      "output_price_rub_per_1m": 201,
+      "currency": "RUB",
+      "price_status": "user-provided",
+      "model_status": "paid-candidate",
+      "price_date": "2026-12-15",
+      "source": "user-provided project conversation",
+      "runtime_availability": "unverified",
+      "tool_calling": null,
+      "context_limit_tokens": null,
+      "role_assignments": []
+    },
+    {
+      "display_name": "Claude Sonnet 5.5",
+      "provider": "Beget AI Gateway",
+      "provider_id": null,
+      "model_id": null,
+      "input_price_rub_per_1m": 252,
+      "output_price_rub_per_1m": 1257,
+      "currency": "RUB",
+      "price_status": "user-provided",
+      "model_status": "paid-candidate",
+      "price_date": "2026-12-15",
+      "source": "user-provided project conversation",
+      "runtime_availability": "unverified",
+      "tool_calling": null,
+      "context_limit_tokens": null,
+      "role_assignments": []
+    },
+    {
+      "display_name": "GPT-6.1 Sol",
+      "provider": "Beget AI Gateway",
+      "provider_id": null,
+      "model_id": null,
+      "input_price_rub_per_1m": 252,
+      "output_price_rub_per_1m": 1257,
+      "currency": "RUB",
+      "price_status": "user-provided",
+      "model_status": "paid-candidate",
+      "price_date": "2026-12-15",
+      "source": "user-provided project conversation",
+      "runtime_availability": "unverified",
+      "tool_calling": null,
+      "context_limit_tokens": null,
+      "role_assignments": []
+    }
+  ],
+  "unpriced_models": [],
+  "validation_rules": [
+    "A paid model must not be called if provider_id or model_id is unknown.",
+    "A paid model must not be called if either input or output price is unknown.",
+    "A paid model must not be called if price freshness or source cannot be validated.",
+    "Runtime availability must be verified independently; catalog presence does not prove availability.",
+    "Do not infer tool-calling support or context limits from model names.",
+    "Do not enable paid calls or paid fallback based solely on this registry."
+  ],
+  "completion": {
+    "status": "incomplete",
+    "missing": [
+      "The complete original user-provided Beget AI Gateway model and tariff list",
+      "Exact provider IDs and model IDs for each entry",
+      "Any additional tariff dimensions such as cached input, image, audio, or other token classes where applicable"
+    ],
+    "next_action": "Import the complete original price list verbatim, then validate each entry before marking catalog_complete true."
+  }
+}
