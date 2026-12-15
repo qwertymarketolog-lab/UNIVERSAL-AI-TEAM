@@ -1,34 +1,50 @@
-# Telegram bot foundation
+# Telegram bot — task intake and control foundation
 
-This is the repository baseline for the existing Kali Telegram/OpenCode bot.
+This is the repository implementation for the Kali Telegram/OpenCode bot.
 
-## Current scope
+## Implemented in this branch
 
 - Private-chat and user/chat allowlist checks.
-- Read-only OpenCode commands: `/health`, `/status`, `/models`, `/agents`, `/sessions`.
-- `/whoami` access diagnostic.
-- `/task` is hard-disabled and does not call an adapter.
-- No shell execution, file editing, or task dispatch is implemented.
+- Read-only OpenCode status, models, agents and session commands.
+- Any ordinary private-chat message, /task [text], or the New Task panel action submits a request to the configured OpenCode planning agent.
+- The task is bound to the fixed OPENCODE_TASK_PROJECT_DIR working directory.
+- The bot creates an OpenCode session, sends the task in PLAN ONLY mode and returns the model response to Telegram.
+- SQLite stores task ID, chat/user IDs, project directory, OpenCode session ID, status, prompt, response and error.
+- /tasks lists recent tasks; /task_result <id> retrieves the saved response.
+- The SQLite directory is created with owner-only permissions where supported; the database file is set to mode 0600.
+- No arbitrary shell endpoint or Host Adapter mutation capability is added.
 
 ## Runtime configuration
 
-The runtime reads the Telegram settings from `/root/.config/rusturisto/telegram.env`
-by default. Keep that file outside Git and set its permissions to `600`.
-Use `.env.example` only as a template. OpenCode Basic Auth is read separately
-from `/root/.config/opencode/server.env`.
+The bot reads Telegram settings from /root/.config/rusturisto/telegram.env by default.
+OpenCode Basic Auth is read separately from /root/.config/opencode/server.env.
+Keep both files outside Git and set permissions to 600.
 
-Required keys:
+Required:
+- TELEGRAM_BOT_TOKEN
+- ALLOWED_USER_IDS
+- ALLOWED_CHAT_IDS
 
-- `TELEGRAM_BOT_TOKEN`
-- `ALLOWED_USER_IDS`
-- `ALLOWED_CHAT_IDS`
-- `ENABLE_TASK_COMMAND=false`
+Task intake:
+- OPENCODE_TASK_PROJECT_DIR — one explicitly allowed project directory; defaults to /root/UNIVERSAL-AI-TEAM-staging.
+- TELEGRAM_TASK_AGENT — OpenCode agent name; defaults to plan so the first slice is planning-only.
+- TASK_DB_PATH — local SQLite history; defaults to /root/.local/state/universal-ai-team/tasks.sqlite3.
+- OPENCODE_ENV_FILE — Basic Auth file for the local OpenCode server.
 
-Allowlist values are comma-separated numeric Telegram IDs. Empty allowlists cause
-startup to fail closed.
+## User commands
 
-## Safety status
+- Send an ordinary message — submit it as a task.
+- /task — enter task text on the next message.
+- /task <text> — submit immediately.
+- /tasks — list the latest ten tasks in this private chat.
+- /task_result <task_id> — resend a saved response.
+- /panel → New Task — same task intake flow.
 
-This is a baseline, not a completed Host Adapter integration. Staging commands
-(`/new_session`, `/stage_explore`, `/stage_qa`, `/evidence`, `/report`,
-`/abort`) are not implemented here. Do not enable production task execution.
+The bot responds synchronously while OpenCode works. This first slice routes to the OpenCode plan agent, not yet to a multi-agent Lead/Coder/Auditor/QA orchestrator. Long tasks can delay processing of other Telegram updates; a durable background worker/queue is a later phase.
+
+## Safety and limitations
+
+- This implementation is PLAN ONLY. It instructs the OpenCode plan agent not to modify files or run mutating operations. The host's OpenCode permission framework remains the actual security boundary and must be verified before deployment.
+- It does not dispatch Coder/Auditor/QA as a coordinated multi-agent workflow yet.
+- Task history is local to the Kali host, not synchronized to GitHub or cloud.
+- No changes are installed on Kali by a GitHub branch update. Deployment, service restart and live Telegram tests require separate owner approval.
