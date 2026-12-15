@@ -8,7 +8,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'integrations' / 'host-adapter'))
 from audit import audit_event
 from project_registry import RegistryError, resolve_project
-from project_security import AccessDenied, authorize_path, assert_session_project
+from project_security import AccessDenied, authorize_path, assert_session_project, opencode_permission_rules
 
 def record(project_id, root, verified=True, paths=None, branches=None):
     return {"schema_version": 1, "project_id": project_id, "display_name": project_id.upper(),
@@ -73,6 +73,42 @@ class RegistrySecurityTests(unittest.TestCase):
     def test_non_read_only_operation_is_denied(self):
         self.put()
         with self.assertRaises(AccessDenied): authorize_path(self.project(), "src/app.py", "write")
+    def test_opencode_permissions_use_v1_map_and_default_deny(self):
+        self.put(paths=["src/**"])
+        rules = opencode_permission_rules(self.project())
+        self.assertEqual(rules["*"], "deny")
+        self.assertEqual(rules["read"]["src/**"], "allow")
+        self.assertEqual(rules["read"]["*.env*"], "deny")
+        self.assertEqual(rules["read"]["**/*.env*"], "deny")
+        self.assertEqual(rules["external_directory"]["*"], "deny")
+        self.assertNotIsInstance(rules, list)
+    def test_two_projects_resolve_to_distinct_roots(self):
+        self.put("alpha", self.a)
+        (self.b / ".git" / "config").write_text(
+            '[remote "origin"]\\n    url = https://github.com/example/beta.git\\n')
+        (self.registry / "beta.json").write_text(
+            json.dumps(record("beta", self.b)), encoding="utf-8")
+        alpha = resolve_project("alpha", self.registry)
+        beta = resolve_project("beta", self.registry)
+        self.assertNotEqual(alpha.root, beta.root)
+        self.assertEqual(alpha.root, self.a.resolve())
+        self.assertEqual(beta.root, self.b.resolve())
+        self.assertEqual(authorize_path(alpha, "src/app.py", "read").parent, self.a / "src")
+        self.assertEqual(authorize_path(beta, "src/secret.py", "read").parent, self.b / "src")
+        with self.assertRaises(AccessDenied):
+            authorize_path(alpha, "../project-b/src/secret.py", "read")
+        with self.assertRaises(AccessDenied):
+            assert_session_project(alpha, "alpha", str(beta.root))
+    def test_project_id_cannot_be_rebound_to_second_root(self):
+        self.put("alpha", self.a)
+        (self.registry / "alpha.json").write_text(
+            json.dumps(record("alpha", self.b)), encoding="utf-8")
+        (self.b / ".git" / "config").write_text(
+            '[remote "origin"]\\n    url = https://github.com/example/alpha.git\\n')
+        project = resolve_project("alpha", self.registry)
+        self.assertEqual(project.root, self.b.resolve())
+        with self.assertRaises(AccessDenied):
+            assert_session_project(project, "alpha", str(self.a))
     def test_audit_log_contains_metadata_not_payload(self):
         target = self.base / "audit/events.jsonl"
         audit_event("adapter.request", project_id="alpha", operation="read", outcome="accepted",

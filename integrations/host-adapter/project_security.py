@@ -30,16 +30,20 @@ def authorize_path(project: Project, relative_path: str, operation: str) -> Path
         raise AccessDenied("Path is not included in the project allowlist")
     return resolved
 
-def opencode_permission_rules(project: Project) -> list[dict[str, str]]:
-    rules = [{"permission": "*", "pattern": "*", "action": "deny"}]
-    for operation in sorted(project.allowed_operations):
-        for pattern in project.allowed_paths:
-            rules.append({"permission": operation, "pattern": pattern, "action": "allow"})
-    rules.extend([
-        {"permission": "read", "pattern": "*.env*", "action": "deny"},
-        {"permission": "external_directory", "pattern": "*", "action": "deny"},
-    ])
-    return rules
+def opencode_permission_rules(project: Project) -> dict[str, object]:
+    """Return the OpenCode V1 permission-map shape (not V2 rule objects).
+
+    Unknown permission categories are denied. File reads are allowed only for
+    registry paths; environment files and external directories stay denied.
+    """
+    read_rules: dict[str, str] = {pattern: "allow" for pattern in project.allowed_paths}
+    read_rules["*.env*"] = "deny"
+    read_rules["**/*.env*"] = "deny"
+    return {
+        "*": "deny",
+        "read": read_rules,
+        "external_directory": {"*": "deny"},
+    }
 
 def assert_session_project(project: Project, stored_project_id: str, stored_directory: str) -> None:
     if stored_project_id != project.project_id:
