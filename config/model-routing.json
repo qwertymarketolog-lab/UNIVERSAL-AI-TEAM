@@ -1,0 +1,231 @@
+{
+  "version": 1,
+  "status": "ACTIVE_POLICY_UNVERIFIED_RUNTIME",
+  "default_provider_preference": [
+    "opencode",
+    "beget"
+  ],
+  "paid_models_enabled": false,
+  "automatic_paid_fallback": false,
+  "require_runtime_active": true,
+  "require_human_approval_for_mutations": true,
+  "role_candidates": {
+    "lead": [
+      "opencode/deepseek-v4.1-flash-free",
+      "opencode/big-pickle",
+      "beget/gpt-6.2-astra",
+      "beget/claude-opus-5.5"
+    ],
+    "architect": [
+      "opencode/deepseek-v4.1-flash-free",
+      "beget/claude-opus-5.5",
+      "beget/gemini-4-neon"
+    ],
+    "coder": [
+      "opencode/deepseek-v4.1-flash-free",
+      "opencode/flint-v1.1-free",
+      "beget/deepseek-v4-pro-0813",
+      "beget/claude-sonnet-5.5",
+      "beget/qwen3-coder-next"
+    ],
+    "auditor": [
+      "opencode/flint-v1.1-free",
+      "opencode/nemotron-3.5-lightning-free",
+      "beget/gpt-6.2-sol",
+      "beget/claude-opus-5.5"
+    ],
+    "qa": [
+      "opencode/nemotron-3.5-lightning-free",
+      "opencode/flint-v1.1-free",
+      "beget/gemini-4-hydrogen",
+      "beget/deepseek-v4.1-flash-1017"
+    ],
+    "researcher": [
+      "opencode/subq-savant-1.4-free",
+      "opencode/big-pickle",
+      "beget/kimi-k2.6",
+      "beget/gemini-4-neon"
+    ],
+    "designer": [
+      "beget/gemini-4-neon",
+      "beget/claude-sonnet-5.5"
+    ],
+    "project_manager": [
+      "opencode/big-pickle",
+      "beget/gpt-6.2-astra",
+      "beget/claude-sonnet-5.5"
+    ],
+    "devops": [
+      "opencode/deepseek-v4.1-flash-free",
+      "beget/gemini-4-hydrogen",
+      "beget/deepseek-v4.1-flash-1017"
+    ],
+    "security": [
+      "opencode/nemotron-3.5-lightning-free",
+      "beget/claude-opus-5.5",
+      "beget/gpt-6.2-sol"
+    ],
+    "analyst": [
+      "opencode/subq-savant-1.4-free",
+      "beget/gemini-4-neon",
+      "beget/gpt-6.2-astra"
+    ],
+    "content_manager": [
+      "opencode/big-pickle",
+      "beget/claude-sonnet-5.5",
+      "beget/gpt-6-luna"
+    ]
+  },
+  "levels": {
+    "1": {
+      "name": "Simple",
+      "roles": [
+        "lead",
+        "coder"
+      ],
+      "reviewer": false
+    },
+    "2": {
+      "name": "Standard",
+      "roles": [
+        "lead",
+        "coder",
+        "qa"
+      ],
+      "reviewer": true
+    },
+    "3": {
+      "name": "Advanced",
+      "roles": [
+        "lead",
+        "architect",
+        "coder",
+        "qa",
+        "auditor"
+      ],
+      "reviewer": true
+    },
+    "4": {
+      "name": "Expert",
+      "roles": [
+        "lead",
+        "architect",
+        "coder",
+        "qa",
+        "auditor",
+        "security"
+      ],
+      "reviewer": true
+    },
+    "5": {
+      "name": "Strategic",
+      "roles": [
+        "lead",
+        "architect",
+        "project_manager",
+        "researcher",
+        "analyst",
+        "coder",
+        "qa",
+        "security",
+        "auditor"
+      ],
+      "reviewer": true
+    },
+    "6": {
+      "name": "Critical",
+      "roles": [
+        "lead",
+        "architect",
+        "devops",
+        "security",
+        "coder",
+        "qa",
+        "auditor",
+        "project_manager"
+      ],
+      "reviewer": true
+    }
+  },
+  "role_labels_ru": {
+    "lead": "Lead",
+    "architect": "Architect",
+    "coder": "Coder",
+    "auditor": "Auditor",
+    "qa": "QA",
+    "researcher": "Researcher",
+    "designer": "Designer",
+    "project_manager": "Project Manager",
+    "devops": "DevOps",
+    "security": "Security",
+    "analyst": "Analyst",
+    "content_manager": "Content Manager"
+  },
+  "classification": {
+    "critical": [
+      "production",
+      "прод",
+      "продакшн",
+      "production",
+      "live service",
+      "миграц",
+      "удалить данные",
+      "удаление данных",
+      "секрет",
+      "ключ доступа",
+      "права доступа",
+      "firewall",
+      "dns",
+      "сетев",
+      "инфраструктур",
+      "платеж",
+      "списан",
+      "деплой",
+      "deploy",
+      "release",
+      "релиз"
+    ],
+    "strategic": [
+      "несколько проектов",
+      "между проект",
+      "многоэтап",
+      "стратег",
+      "несколько команд",
+      "параллельн",
+      "roadmap",
+      "дорожная карта"
+    ],
+    "expert": [
+      "архитектур",
+      "рефакторинг",
+      "безопасност",
+      "уязвим",
+      "производительност",
+      "сложн",
+      "инцидент"
+    ],
+    "advanced": [
+      "интеграц",
+      "api",
+      "несколько модул",
+      "несколько компонент",
+      "вебхук",
+      "webhook",
+      "telegram",
+      "база данных",
+      "database"
+    ],
+    "standard": [
+      "код",
+      "исправ",
+      "разработ",
+      "тест",
+      "файл",
+      "функци",
+      "скрипт",
+      "документац",
+      "бот"
+    ]
+  },
+  "risk_note": "If multiple levels match, select the highest. Any production, data-loss, access, security-boundary, infrastructure-exposure or financial-impact signal forces level 6."
+}
