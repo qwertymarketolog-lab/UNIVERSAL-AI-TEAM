@@ -19,6 +19,8 @@ import urllib.request
 from pathlib import Path
 from typing import Any
 
+from task_store import TaskStore
+
 ENV_FILE = Path(os.environ.get(
     "RUSTURISTO_TELEGRAM_ENV",
     "/root/.config/rusturisto/telegram.env",
@@ -74,6 +76,9 @@ TOKEN = setting("TELEGRAM_BOT_TOKEN")
 ALLOWED_USER_IDS = parse_ids(setting("ALLOWED_USER_IDS"))
 ALLOWED_CHAT_IDS = parse_ids(setting("ALLOWED_CHAT_IDS"))
 ENABLE_TASK_COMMAND = setting("ENABLE_TASK_COMMAND", "false").lower() == "true"
+TASK_PROJECT_DIR = Path(setting("OPENCODE_TASK_PROJECT_DIR", "/root/UNIVERSAL-AI-TEAM-staging")).expanduser()
+TASK_AGENT = setting("TELEGRAM_TASK_AGENT", "plan").strip() or "plan"
+TASK_STORE = TaskStore(setting("TASK_DB_PATH", "/root/.local/state/universal-ai-team/tasks.sqlite3"))
 TG = f"https://api.telegram.org/bot{TOKEN}/"
 
 
@@ -113,6 +118,21 @@ def oc(path: str) -> Any:
         timeout=20,
     )
 
+
+
+def oc_post(path: str, payload: dict[str, Any]) -> Any:
+    auth = read_env_file(OPENCODE_ENV_FILE)
+    username = auth.get("OPENCODE_SERVER_USERNAME")
+    password = auth.get("OPENCODE_SERVER_PASSWORD")
+    if not username or not password:
+        raise RuntimeError("OpenCode authentication is not configured")
+    credentials = base64.b64encode(f"{username}:{password}".encode()).decode()
+    body = json.dumps(payload, ensure_ascii=False).encode()
+    return request_json(
+        OPENCODE + path, body,
+        headers={"Authorization": "Basic " + credentials, "Content-Type": "application/json"},
+        timeout=300,
+    )
 
 
 def adapter_request(route: str, payload: dict[str, Any] | None = None) -> Any:
@@ -250,8 +270,96 @@ def help_text() -> str:
         "/evidence <id> — SHA-256 доказательств\n"
         "/abort <id> — запрос остановки тестовой сессии\n"
         "/panel — открыть inline-панель\n"
-        "/task — отключена на этапе настройки"
+        "/task [текст] — отправить задачу Lead (режим планирования)\n"
+        "/tasks — история задач\n"
+        "/task_result <id> — повторно получить сохранённый ответ"
     )
+
+
+def _extract_opencode_text(result: Any) -> str:
+    if isinstance(result, dict):
+        parts = result.get("parts")
+        if isinstance(parts, list):
+            chunks = [
+                str(part.get("text", "")) for part in parts
+                if isinstance(part, dict) and part.get("type") == "text" and part.get("text")
+            ]
+            if chunks:
+                return "\n".join(chunks).strip()
+        for key in ("text", "response", "content"):
+            value = result.get(key)
+            if isinstance(value, str) and value.strip():
+                return value.strip()
+    return ""
+
+
+def _send_long(chat_id: int, text: str) -> None:
+    text = text or "OpenCode вернул пустой текстовый ответ."
+    for offset in range(0, len(text), 3500):
+        send(chat_id, text[offset:offset + 3500])
+
+
+def _submit_task(chat_id: int, user_id: int, prompt: str) -> None:
+    prompt = prompt.strip()
+    if not prompt:
+        send(chat_id, "Опиши задачу следующим сообщением после /task.")
+        return
+    if len(prompt) > 6000:
+        send(chat_id, "Слишком длинная задача. Максимум 6000 символов.")
+        return
+    task_id = TASK_STORE.create(chat_id, user_id, str(TASK_PROJECT_DIR), prompt)
+    send(chat_id, f"🟡 Задача {task_id} принята и сохранена. Запускаю Lead в режиме планирования.")
+    try:
+        project_dir = TASK_PROJECT_DIR.resolve(strict=True)
+        if not project_dir.is_dir():
+            raise RuntimeError("Разрешённая рабочая директория недоступна.")
+        agents = oc("/agent")
+        if not isinstance(agents, list) or not any(
+            isinstance(agent, dict) and str(agent.get("name", "")).lower() == TASK_AGENT.lower()
+            for agent in agents
+        ):
+            raise RuntimeError(f"Агент {TASK_AGENT} не найден в OpenCode.")
+        TASK_STORE.update(task_id, status="RUNNING")
+        session = oc_post(
+            "/session?" + urllib.parse.urlencode({"directory": str(project_dir)}),
+            {"title": f"Telegram {task_id}"},
+        )
+        session_id = session.get("id") if isinstance(session, dict) else None
+        if not isinstance(session_id, str) or not session_id:
+            raise RuntimeError("OpenCode не вернул ID сессии.")
+        TASK_STORE.update(task_id, status="RUNNING", session_id=session_id)
+        instruction = (
+            "Это задача из Telegram в режиме PLAN ONLY. Проведи анализ и подготовь план. "
+            "Не изменяй, не создавай, не удаляй и не перемещай файлы; не запускай "
+            "изменяющие команды, git write-операции или deployment. Если требуется действие, "
+            "только опиши его и запроси отдельное подтверждение владельца.\n\n"
+            "ЗАДАЧА ПОЛЬЗОВАТЕЛЯ:\n" + prompt
+        )
+        result = oc_post(
+            "/session/" + urllib.parse.quote(session_id, safe="") + "/message",
+            {"agent": TASK_AGENT, "parts": [{"type": "text", "text": instruction}]},
+        )
+        response = _extract_opencode_text(result)
+        if not response:
+            response = json.dumps(result, ensure_ascii=False)[:12000]
+        TASK_STORE.update(task_id, status="DONE", response=response)
+        send(chat_id, f"🟢 Задача {task_id} завершена. Ответ сохранён в локальной истории.")
+        _send_long(chat_id, response)
+        send(chat_id, f"Полный ответ можно повторно получить: /task_result {task_id}")
+    except Exception as exc:
+        error = panel_error_detail(exc)
+        TASK_STORE.update(task_id, status="BLOCKED", error=error)
+        send(chat_id, f"🔴 Задача {task_id} заблокирована. Причина: {error}\nЗапись сохранена; смотри /tasks.")
+
+
+def _format_tasks(chat_id: int) -> str:
+    rows = TASK_STORE.list_for_chat(chat_id, 10)
+    if not rows:
+        return "Сохранённых задач пока нет."
+    lines = ["Последние задачи:"]
+    for item in rows:
+        lines.append(f"• {item['task_id']} — {item['status']} — {item['created_at'][:19]}")
+    return "\n".join(lines)
 
 
 def handle(message: dict[str, Any]) -> None:
@@ -348,7 +456,26 @@ def handle(message: dict[str, Any]) -> None:
                 result = adapter_request("/abort", {"session_id": parts[1]})
                 send(chat_id, json.dumps(result, ensure_ascii=False)[:1500])
         elif command == "/task":
-            send(chat_id, "Команда /task выключена. Для разрешённого read-only испытания используй /new_session и /stage_explore.")
+            prompt = text.partition(" ")[2].strip()
+            if prompt:
+                _submit_task(chat_id, message["from"]["id"], prompt)
+            else:
+                PANEL_INPUT.add(chat_id)
+                send(chat_id, "Опиши задачу следующим сообщением. Lead выполнит только анализ и планирование без изменений файлов.")
+        elif command == "/tasks":
+            send(chat_id, _format_tasks(chat_id))
+        elif command == "/task_result":
+            parts = text.split(maxsplit=1)
+            if len(parts) != 2:
+                send(chat_id, "Формат: /task_result <task_id>")
+            else:
+                item = TASK_STORE.get(parts[1], chat_id)
+                if not item:
+                    send(chat_id, "Задача не найдена в истории этого чата.")
+                elif item.get("response"):
+                    _send_long(chat_id, item["response"])
+                else:
+                    send(chat_id, f"Статус: {item['status']}\nОшибка: {item.get('error') or 'ответ пока отсутствует'}")
         else:
             send(chat_id, "Неизвестная команда. Напиши /help")
     except Exception as exc:
@@ -575,11 +702,7 @@ def _panel_handle_text(message: dict[str, Any]) -> bool:
         return False
     PANEL_INPUT.discard(chat_id)
     PANEL_DRAFTS[chat_id] = text[:6000]
-    send(chat_id,
-         "📝 Черновик задачи принят в память текущего процесса.\n"
-         "⚠️ План Lead и подтверждённый запуск Coder пока недоступны: "
-         "текущий Host Adapter не предоставляет безопасный mutating endpoint. "
-         "Ничего не запущено и файлы не изменены.")
+    _submit_task(chat_id, message["from"]["id"], PANEL_DRAFTS.pop(chat_id))
     return True
 
 
