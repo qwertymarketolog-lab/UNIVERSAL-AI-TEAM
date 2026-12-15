@@ -183,3 +183,35 @@ Runtime claims require a separately approved test plan and actual OpenCode 1.19.
 8. Report facts with labels **VERIFIED**, **INFERRED / PROPOSED**, and **UNVERIFIED / UNKNOWN**. Never claim a test or runtime check was performed unless there is fresh output proving it.
 
 **Current next action:** owner review of Stage A and explicit authorization for B1. No implementation is authorized by this context document.
+
+## 11. Model selection by role and safe handoff
+
+The owner currently selects models directly in OpenCode for the **Lead**, **Coder** and **Reviewer** roles. This is an operator-controlled model choice, not yet proof that UAT's own Model Router or persistent role configuration is implemented.
+
+### Role/model separation
+
+- **Lead** coordinates work, maintains the mission plan, delegates bounded tasks and makes gate recommendations. Lead does not gain additional execution permissions merely by using a stronger model.
+- **Coder** implements only the explicitly approved scope and reports exact files, diffs, commands and results. Coder cannot approve its own changes or declare its own work independently verified.
+- **Reviewer** independently inspects the implementation and evidence. Reviewer is read-only unless a separate repair task is explicitly authorized. Reviewer should preferably use a different model family from Coder for high-risk work; this is a diversity heuristic, not a guarantee of correctness or independence.
+- **QA** runs only explicitly authorized tests and distinguishes unit/mock results from integration/runtime evidence. QA does not grant execution permission.
+
+### Model changes must not change task authority
+
+- The selected model/provider may change between steps or during a task, but the task ID, objective, approved scope, acceptance criteria, policy constraints and approval state remain authoritative.
+- Changing a model must never create, broaden, renew or bypass an approval; grant filesystem/network/tool permissions; change the project identity; or authorize a new operation.
+- A model's claims, confidence or self-reported role are not authorization evidence. Permissions are enforced by UAT policy and trusted execution boundaries, not by prompts or model identity.
+- A replacement model must receive a controlled handoff containing the current task state, relevant decisions, approved scope, acceptance criteria, artifacts/diffs, test evidence, unresolved findings and explicit prohibitions. Do not assume OpenCode automatically transfers all context when the model or session changes.
+- Durable task state and evidence must live outside the model's transient context. A model switch must not erase or silently rewrite prior decisions, approvals, results or audit history.
+- Record the actual provider/model identifier and, where available, model version for each role invocation so results can be traced and compared. Do not record credentials or secret values.
+- If a replacement model is unavailable, unverified, over budget or requires a paid fallback, fail closed and request owner direction; do not silently substitute a paid model.
+
+### Operational workflow
+
+1. Lead defines the task and bounded acceptance criteria.
+2. Owner authorizes the exact task scope where required.
+3. Coder implements within that scope and produces a change/evidence summary.
+4. QA runs the approved test set and records raw outcomes.
+5. Reviewer performs an independent read-only review, preferably with a different model family for security-sensitive changes.
+6. Lead consolidates evidence and recommends PASS, PASS WITH CONDITIONS or HOLD. The owner retains final authority for scope changes and gated actions.
+
+**Implementation status:** these are accepted operating and architecture rules for the project. They do not claim that role orchestration, automatic model handoff, model provenance capture or durable cross-session context transfer are already implemented. Any implementation of those capabilities requires a separately scoped task and authorization.
