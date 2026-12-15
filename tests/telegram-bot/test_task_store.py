@@ -20,6 +20,14 @@ class TaskStoreTests(unittest.TestCase):
             self.assertEqual(task["session_id"], "ses_1")
             self.assertEqual(task["response"], "Report saved")
 
+    def test_database_file_is_owner_only_on_posix(self):
+        import os
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "private" / "tasks.sqlite3"
+            TaskStore(path)
+            if os.name == "posix":
+                self.assertEqual(path.stat().st_mode & 0o777, 0o600)
+
     def test_task_is_scoped_to_chat(self):
         with tempfile.TemporaryDirectory() as tmp:
             store = TaskStore(Path(tmp) / "tasks.sqlite3")
