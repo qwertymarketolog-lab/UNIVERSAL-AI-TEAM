@@ -4,8 +4,11 @@ on:
   push:
     branches:
       - feature/github-project-registry
+      - feat/telegram-task-persistence
     paths:
       - "integrations/host-adapter/**"
+      - "integrations/telegram-bot/**"
+      - "tests/telegram-bot/**"
       - "registry/projects/**"
       - "tests/host-adapter/**"
       - "scripts/**"
@@ -148,3 +151,20 @@ jobs:
           if [ -f "$RUNNER_TEMP/opencode.pid" ]; then
             kill "$(cat "$RUNNER_TEMP/opencode.pid")" 2>/dev/null || true
           fi
+
+  telegram-task-tests:
+    name: Telegram task persistence tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout isolated branch
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Compile Telegram bot and task store
+        run: python -m py_compile integrations/telegram-bot/bot.py integrations/telegram-bot/task_store.py
+      - name: Run task persistence tests
+        working-directory: integrations/telegram-bot
+        run: PYTHONPATH=. python -m unittest discover -s ../../tests/telegram-bot -p "test_*.py" -v
