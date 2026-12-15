@@ -48,3 +48,23 @@ The bot responds synchronously while OpenCode works. This first slice routes to 
 - It does not dispatch Coder/Auditor/QA as a coordinated multi-agent workflow yet.
 - Task history is local to the Kali host, not synchronized to GitHub or cloud.
 - No changes are installed on Kali by a GitHub branch update. Deployment, service restart and live Telegram tests require separate owner approval.
+
+## Team catalogue and Telegram controls
+
+The inline panel exposes team-size screens for 3, 6, 9 and 12 logical roles.
+Commands:
+- `/team` or `/team12` — show the 12-role catalogue.
+- `/team3`, `/team6`, `/team9`, `/team12` — show the selected team composition.
+- `/role <role_id>` — show a role description (for example `/role coder`).
+- `/agents` — show agents actually returned by the local OpenCode API.
+- `/models` — show models actually returned by the local OpenCode provider API.
+
+Role IDs: `lead`, `coder`, `auditor`, `researcher`, `designer`, `manager`,
+`architect`, `devops`, `security`, `marketing`, `analyst`, `content`.
+
+Important: the team catalogue is a UI/role registry only. It does not claim that
+all 12 OpenCode agents exist, that model routing is configured, or that agents
+are already coordinated. Task intake remains PLAN ONLY and continues to use
+the configured planning agent until a separately implemented and verified
+multi-agent dispatcher is added. Selecting a team-size screen does not trigger
+execution or change server permissions.
