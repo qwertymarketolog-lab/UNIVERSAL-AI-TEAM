@@ -6,8 +6,10 @@ on:
       - feature/github-project-registry
     paths:
       - "integrations/host-adapter/**"
+      - "integrations/telegram-bot/**"
       - "registry/projects/**"
       - "tests/host-adapter/**"
+      - "tests/telegram/**"
       - "scripts/**"
       - ".github/workflows/host-adapter-verification.yml"
   workflow_dispatch:
@@ -33,6 +35,10 @@ jobs:
           python-version: "3.12"
       - name: Run Host Adapter tests
         run: python -m unittest discover -s tests/host-adapter -p "test_*.py" -v
+      - name: Compile Telegram bot
+        run: python -m py_compile integrations/telegram-bot/bot.py
+      - name: Run Telegram panel tests
+        run: python -m unittest discover -s tests/telegram -p "test_*.py" -v
 
   opencode-runtime:
     name: OpenCode 1.19.6 API and directory isolation
