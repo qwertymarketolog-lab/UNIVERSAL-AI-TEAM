@@ -85,7 +85,7 @@ class RegistrySecurityTests(unittest.TestCase):
     def test_two_projects_resolve_to_distinct_roots(self):
         self.put("alpha", self.a)
         (self.b / ".git" / "config").write_text(
-            '[remote "origin"]\\n    url = https://github.com/example/beta.git\\n')
+            '[remote "origin"]\n    url = https://github.com/example/beta.git\n')
         (self.registry / "beta.json").write_text(
             json.dumps(record("beta", self.b)), encoding="utf-8")
         alpha = resolve_project("alpha", self.registry)
@@ -104,7 +104,7 @@ class RegistrySecurityTests(unittest.TestCase):
         (self.registry / "alpha.json").write_text(
             json.dumps(record("alpha", self.b)), encoding="utf-8")
         (self.b / ".git" / "config").write_text(
-            '[remote "origin"]\\n    url = https://github.com/example/alpha.git\\n')
+            '[remote "origin"]\n    url = https://github.com/example/alpha.git\n')
         project = resolve_project("alpha", self.registry)
         self.assertEqual(project.root, self.b.resolve())
         with self.assertRaises(AccessDenied):
