@@ -2,34 +2,39 @@
   "schema_version": 1,
   "project_id": "bonusfera",
   "display_name": "BONUSFERA",
+  "purpose": null,
+  "owner": null,
+  "maintainers": [],
+  "environment": "unknown",
+  "dependencies": [],
+  "runbooks": [],
+  "data_classification": "unknown",
   "github": {
     "repository_url": "https://github.com/qwertymarketolog-lab/BONUSFERA.git",
     "allowed_branches": ["work/mvp-foundation-2026-12-15"]
   },
-  "local": {
-    "worktrees": []
-  },
+  "local": { "worktrees": [] },
   "access": {
-    "allowed_paths": ["**"],
+    "allowed_paths": [],
     "allowed_operations": ["read", "list", "glob", "grep"],
     "execution_enabled": false
   },
   "agents": {
-    "lead": { "runtime_agent_id": null, "model_id": null, "state": "not_connected" },
-    "coder": { "runtime_agent_id": null, "model_id": null, "state": "not_connected" },
-    "auditor": { "runtime_agent_id": null, "model_id": null, "state": "not_connected" },
-    "qa": { "runtime_agent_id": null, "model_id": null, "state": "not_connected" }
-  },
+  "lead": { "runtime_agent_id": null, "model_id": null, "state": "not_connected" },
+  "coder": { "runtime_agent_id": null, "model_id": null, "state": "not_connected" },
+  "auditor": { "runtime_agent_id": null, "model_id": null, "state": "not_connected" },
+  "qa": { "runtime_agent_id": null, "model_id": null, "state": "not_connected" }
+},
   "models": {
-    "lead": null,
-    "coder": null,
-    "auditor": null,
-    "qa": null
-  },
+  "lead": null,
+  "coder": null,
+  "auditor": null,
+  "qa": null
+},
   "status": "registered_unverified",
   "verification": {
     "status": "unverified",
     "checked_at": "2026-12-15T15:54:00+05:00",
-    "notes": "Repository and branch are recorded from the current project context, not freshly queried from GitHub. Local worktree is unknown. Verify repository existence, branch and host path before Adapter enablement. This record does not authorize runtime execution."
+    "notes": "Repository and branch are recorded from project context, not freshly queried from GitHub. Local worktree, purpose, ownership, maintainers, environment, dependencies, runbooks and data classification are unknown. Empty allowed_paths denies path access until an approved review populates it. No runtime access is authorized."
   }
 }

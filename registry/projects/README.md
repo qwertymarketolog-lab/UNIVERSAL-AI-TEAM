@@ -1,30 +1,20 @@
 # Machine-readable Project Registry
 
-This directory contains one JSON record per project. The schema is in
-`registry/schemas/project.schema.json`.
+One JSON record per project, validated against `registry/schemas/project.schema.json`.
 
 ## Safety contract
 
-- A record is metadata, not an execution grant.
-- `execution_enabled` remains `false` until a later, separately approved
-  Host Adapter phase implements and verifies enforcement.
-- The current allowed operation vocabulary is read-only:
-  `read`, `list`, `glob`, `grep`.
-- No shell, write, commit, deploy, service-control or arbitrary command
-  capability is represented here.
-- `allowed_paths` patterns are relative to the registered project root.
-  The Adapter must canonicalize paths, reject traversal and symlink escapes,
-  and enforce the project root independently. This JSON does not enforce it.
-- Missing local worktree data is intentionally represented as an empty array;
-  do not guess a path.
-- Agent/model fields are explicit but unassigned until runtime IDs and model
-  availability are freshly verified.
+- Records are metadata, not execution grants.
+- `execution_enabled` is fixed to `false` in schema version 1.
+- Allowed operations are read-only: `read`, `list`, `glob`, `grep`.
+- `allowed_paths: []` means deny all paths until explicitly reviewed and populated.
+- The future Adapter must canonicalize paths and reject traversal and symlink escapes. Registry data alone does not enforce filesystem isolation.
+- Unknown local paths and project metadata remain empty/null; do not guess.
+- Agent roles are declared, but runtime IDs and model assignments remain unset until freshly verified.
 
-## Current records
+## Records
 
 - `rusturisto.json`
 - `bonusfera.json`
 
-Both records are `registered_unverified`. They must not be used to enable
-runtime access until repository, branch, local path and access boundaries
-have been checked against current primary evidence.
+Both are `registered_unverified`. Neither record enables runtime access.
