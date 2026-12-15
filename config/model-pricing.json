@@ -4,12 +4,18 @@
   "currency": "RUB",
   "price_unit": "per_1m_tokens",
   "catalog_complete": false,
-  "last_known_price_date": "2026-12-15",
+  "catalog_status": "user-provided catalog captured; one tariff field truncated; provider/model API identifiers not yet verified",
+  "last_updated_from_user_catalog": "2026-12-15",
   "source_policy": {
-    "description": "Prices below are transcribed from the user-provided Beget AI Gateway price information recorded in the project conversation.",
-    "original_full_catalog_available_in_this_commit": false,
-    "unknown_values_policy": "Use null for unknown provider IDs, model IDs, prices, capabilities, limits, and runtime availability. Never infer or fabricate them.",
+    "description": "Catalog transcribed from the Beget AI Gateway screen text supplied by the user. Display names, labels, descriptions, context limits and listed token prices are preserved as supplied.",
+    "unknown_values_policy": "Unknown provider IDs, model IDs, capabilities, and prices remain null. Never infer or fabricate them.",
     "verification_required_before_paid_call": true
+  },
+  "account_snapshot_as_reported": {
+    "total_spend_rub": 722.64,
+    "api_keys_created": 2,
+    "api_keys_limit": 25,
+    "note": "Snapshot copied from the user's pasted interface text; not independently queried."
   },
   "budget_policy": {
     "experimental_budget_rub": 500,
@@ -19,58 +25,106 @@
     "real_paid_calls_authorized": false,
     "balance_topups_authorized": false,
     "automatic_paid_fallback_enabled": false,
-    "note": "The target operating policy is approved, but real paid calls and balance top-ups still require separate explicit user authorization."
+    "note": "Target policy is approved, but real paid calls and balance top-ups still require separate explicit user authorization."
   },
   "pricing": [
     {
-      "display_name": "GLM 5.3 Flash",
+      "display_name": "Claude Fable 5.1",
       "provider": "Beget AI Gateway",
       "provider_id": null,
       "model_id": null,
-      "input_price_rub_per_1m": 5,
-      "output_price_rub_per_1m": 10,
+      "input_price_rub_per_1m": 1257,
+      "output_price_rub_per_1m": 6282,
       "currency": "RUB",
-      "price_status": "user-provided-preliminary",
-      "model_status": "preliminary-candidate",
-      "price_date": "2026-12-15",
-      "source": "user-provided project conversation",
+      "price_status": "user-supplied",
+      "source": "Beget AI Gateway catalog text pasted by user on 2026-12-15",
+      "catalog_tags": [
+        "Сложные задачи",
+        "Универсальная"
+      ],
+      "description": "Модель Anthropic для сложных задач разработки. Поможет спланировать изменения сразу в нескольких модулях.",
+      "context_limit_tokens": 1000000,
       "runtime_availability": "unverified",
       "tool_calling": null,
-      "context_limit_tokens": null,
       "role_assignments": []
     },
     {
-      "display_name": "DeepSeek V4.1 Flash",
+      "display_name": "Claude Haiku 5.5",
       "provider": "Beget AI Gateway",
       "provider_id": null,
       "model_id": null,
-      "input_price_rub_per_1m": 4,
-      "output_price_rub_per_1m": 32,
+      "input_price_rub_per_1m": 13,
+      "output_price_rub_per_1m": 63,
       "currency": "RUB",
-      "price_status": "user-provided-preliminary",
-      "model_status": "preliminary-candidate",
-      "price_date": "2026-12-15",
-      "source": "user-provided project conversation",
+      "price_status": "user-supplied",
+      "source": "Beget AI Gateway catalog text pasted by user on 2026-12-15",
+      "catalog_tags": [
+        "Дешёвая быстрая",
+        "Универсальная"
+      ],
+      "description": "Определит тему обращения, извлечёт нужные данные и подготовит ответ клиенту.",
+      "context_limit_tokens": 1000000,
       "runtime_availability": "unverified",
       "tool_calling": null,
-      "context_limit_tokens": null,
       "role_assignments": []
     },
     {
-      "display_name": "DeepSeek V4 Pro 0813",
+      "display_name": "Claude Opus 5",
       "provider": "Beget AI Gateway",
       "provider_id": null,
       "model_id": null,
-      "input_price_rub_per_1m": 67,
-      "output_price_rub_per_1m": 201,
+      "input_price_rub_per_1m": 629,
+      "output_price_rub_per_1m": 3141,
       "currency": "RUB",
-      "price_status": "user-provided",
-      "model_status": "paid-candidate",
-      "price_date": "2026-12-15",
-      "source": "user-provided project conversation",
+      "price_status": "user-supplied",
+      "source": "Beget AI Gateway catalog text pasted by user on 2026-12-15",
+      "catalog_tags": [
+        "Сложные задачи",
+        "Универсальная"
+      ],
+      "description": "Модель семейства Opus для технического анализа. Сравнивает варианты архитектуры с учётом требований проекта.",
+      "context_limit_tokens": 1000000,
       "runtime_availability": "unverified",
       "tool_calling": null,
-      "context_limit_tokens": null,
+      "role_assignments": []
+    },
+    {
+      "display_name": "Claude Opus 5.5",
+      "provider": "Beget AI Gateway",
+      "provider_id": null,
+      "model_id": null,
+      "input_price_rub_per_1m": 503,
+      "output_price_rub_per_1m": 2513,
+      "currency": "RUB",
+      "price_status": "user-supplied",
+      "source": "Beget AI Gateway catalog text pasted by user on 2026-12-15",
+      "catalog_tags": [
+        "Сложные задачи",
+        "Универсальная"
+      ],
+      "description": "Модель Anthropic для задач с множеством условий. Помогает найти слабые места в техническом решении.",
+      "context_limit_tokens": 1000000,
+      "runtime_availability": "unverified",
+      "tool_calling": null,
+      "role_assignments": []
+    },
+    {
+      "display_name": "Claude Sonnet 5",
+      "provider": "Beget AI Gateway",
+      "provider_id": null,
+      "model_id": null,
+      "input_price_rub_per_1m": 252,
+      "output_price_rub_per_1m": 1257,
+      "currency": "RUB",
+      "price_status": "user-supplied",
+      "source": "Beget AI Gateway catalog text pasted by user on 2026-12-15",
+      "catalog_tags": [
+        "Универсальная"
+      ],
+      "description": "Универсальная модель Anthropic для работы по инструкциям. Доработает текст или код по списку замечаний.",
+      "context_limit_tokens": 1000000,
+      "runtime_availability": "unverified",
+      "tool_calling": null,
       "role_assignments": []
     },
     {
@@ -81,13 +135,276 @@
       "input_price_rub_per_1m": 252,
       "output_price_rub_per_1m": 1257,
       "currency": "RUB",
-      "price_status": "user-provided",
-      "model_status": "paid-candidate",
-      "price_date": "2026-12-15",
-      "source": "user-provided project conversation",
+      "price_status": "user-supplied",
+      "source": "Beget AI Gateway catalog text pasted by user on 2026-12-15",
+      "catalog_tags": [
+        "Универсальная",
+        "Рекомендовано Beget"
+      ],
+      "description": "Универсальная модель для кода и деловых документов. Превратит обсуждение команды в требования к задаче.",
+      "context_limit_tokens": 1000000,
       "runtime_availability": "unverified",
       "tool_calling": null,
-      "context_limit_tokens": null,
+      "role_assignments": []
+    },
+    {
+      "display_name": "DeepSeek V4 Pro 0813",
+      "provider": "Beget AI Gateway",
+      "provider_id": null,
+      "model_id": null,
+      "input_price_rub_per_1m": 67,
+      "output_price_rub_per_1m": 201,
+      "currency": "RUB",
+      "price_status": "user-supplied",
+      "source": "Beget AI Gateway catalog text pasted by user on 2026-12-15",
+      "catalog_tags": [
+        "Сложные задачи",
+        "Кодинг"
+      ],
+      "description": "Сопоставит требования с кодом, проследит зависимости между модулями и предложит план изменений.",
+      "context_limit_tokens": 1000000,
+      "runtime_availability": "unverified",
+      "tool_calling": null,
+      "role_assignments": []
+    },
+    {
+      "display_name": "DeepSeek V4.1 Flash 1017",
+      "provider": "Beget AI Gateway",
+      "provider_id": null,
+      "model_id": null,
+      "input_price_rub_per_1m": 4,
+      "output_price_rub_per_1m": 32,
+      "currency": "RUB",
+      "price_status": "user-supplied",
+      "source": "Beget AI Gateway catalog text pasted by user on 2026-12-15",
+      "catalog_tags": [
+        "Дешёвая быстрая",
+        "Кодинг"
+      ],
+      "description": "Разберёт сообщение об ошибке и снимок экрана, предложит исправление и вернёт результат в заданном формате.",
+      "context_limit_tokens": 1000000,
+      "runtime_availability": "unverified",
+      "tool_calling": null,
+      "role_assignments": []
+    },
+    {
+      "display_name": "Gemini 3.1 Flash Lite Preview",
+      "provider": "Beget AI Gateway",
+      "provider_id": null,
+      "model_id": null,
+      "input_price_rub_per_1m": 32,
+      "output_price_rub_per_1m": 189,
+      "currency": "RUB",
+      "price_status": "user-supplied",
+      "source": "Beget AI Gateway catalog text pasted by user on 2026-12-15",
+      "catalog_tags": [
+        "Дешёвая быстрая",
+        "Длинный контекст"
+      ],
+      "description": "Облегчённая модель Google для обработки больших объёмов текста. Извлечёт нужные поля из писем или анкет.",
+      "context_limit_tokens": 1000000,
+      "runtime_availability": "unverified",
+      "tool_calling": null,
+      "role_assignments": []
+    },
+    {
+      "display_name": "Gemini 3.1 Pro Preview",
+      "provider": "Beget AI Gateway",
+      "provider_id": null,
+      "model_id": null,
+      "input_price_rub_per_1m": 304,
+      "output_price_rub_per_1m": 1823,
+      "currency": "RUB",
+      "price_status": "user-supplied",
+      "source": "Beget AI Gateway catalog text pasted by user on 2026-12-15",
+      "catalog_tags": [
+        "Длинный контекст",
+        "Рекомендовано Beget"
+      ],
+      "description": "Модель Google для анализа длинных документов. Найдёт пункты, в которых две инструкции противоречат друг другу.",
+      "context_limit_tokens": 1000000,
+      "runtime_availability": "unverified",
+      "tool_calling": null,
+      "role_assignments": []
+    },
+    {
+      "display_name": "Gemini 3.5 Flash-Lite",
+      "provider": "Beget AI Gateway",
+      "provider_id": null,
+      "model_id": null,
+      "input_price_rub_per_1m": 38,
+      "output_price_rub_per_1m": 315,
+      "currency": "RUB",
+      "price_status": "user-supplied",
+      "source": "Beget AI Gateway catalog text pasted by user on 2026-12-15",
+      "catalog_tags": [
+        "Дешёвая быстрая",
+        "Длинный контекст"
+      ],
+      "description": "Поможет обработать поток документов и обращений. Извлечёт реквизиты, определит тему сообщения или составит краткое резюме.",
+      "context_limit_tokens": 1000000,
+      "runtime_availability": "unverified",
+      "tool_calling": null,
+      "role_assignments": []
+    },
+    {
+      "display_name": "Gemini 3.8 Flash",
+      "provider": "Beget AI Gateway",
+      "provider_id": null,
+      "model_id": null,
+      "input_price_rub_per_1m": 95,
+      "output_price_rub_per_1m": 472,
+      "currency": "RUB",
+      "price_status": "user-supplied",
+      "source": "Beget AI Gateway catalog text pasted by user on 2026-12-15",
+      "catalog_tags": [
+        "Дешёвая быстрая",
+        "Длинный контекст"
+      ],
+      "description": "Быстрая модель Google с большим контекстом. Ответит на вопрос по объёмной инструкции с учётом предыдущих реплик.",
+      "context_limit_tokens": 1000000,
+      "runtime_availability": "unverified",
+      "tool_calling": null,
+      "role_assignments": []
+    },
+    {
+      "display_name": "Gemini 4 Hydrogen",
+      "provider": "Beget AI Gateway",
+      "provider_id": null,
+      "model_id": null,
+      "input_price_rub_per_1m": 183,
+      "output_price_rub_per_1m": 912,
+      "currency": "RUB",
+      "price_status": "user-supplied",
+      "source": "Beget AI Gateway catalog text pasted by user on 2026-12-15",
+      "catalog_tags": [
+        "Баланс цена/качество",
+        "Длинный контекст"
+      ],
+      "description": "Сопоставит материалы проекта с требованиями и составит список доработок.",
+      "context_limit_tokens": 1000000,
+      "runtime_availability": "unverified",
+      "tool_calling": null,
+      "role_assignments": []
+    },
+    {
+      "display_name": "Gemini 4 Neon",
+      "provider": "Beget AI Gateway",
+      "provider_id": null,
+      "model_id": null,
+      "input_price_rub_per_1m": 365,
+      "output_price_rub_per_1m": 1823,
+      "currency": "RUB",
+      "price_status": "user-supplied",
+      "source": "Beget AI Gateway catalog text pasted by user on 2026-12-15",
+      "catalog_tags": [
+        "Кодинг",
+        "Агентские сценарии"
+      ],
+      "description": "Разберёт код проекта, спланирует изменения и поможет проверить результат с помощью подключённых инструментов.",
+      "context_limit_tokens": 1000000,
+      "runtime_availability": "unverified",
+      "tool_calling": null,
+      "role_assignments": []
+    },
+    {
+      "display_name": "GLM 5.2",
+      "provider": "Beget AI Gateway",
+      "provider_id": null,
+      "model_id": null,
+      "input_price_rub_per_1m": 171,
+      "output_price_rub_per_1m": 535,
+      "currency": "RUB",
+      "price_status": "user-supplied",
+      "source": "Beget AI Gateway catalog text pasted by user on 2026-12-15",
+      "catalog_tags": [
+        "Баланс цена/качество",
+        "Агентские сценарии"
+      ],
+      "description": "Модель с открытыми весами для многошаговых задач. Поможет ассистенту выбрать следующее действие по результату предыдущего.",
+      "context_limit_tokens": 1000000,
+      "runtime_availability": "unverified",
+      "tool_calling": null,
+      "role_assignments": []
+    },
+    {
+      "display_name": "GLM 5.3",
+      "provider": "Beget AI Gateway",
+      "provider_id": null,
+      "model_id": null,
+      "input_price_rub_per_1m": 69,
+      "output_price_rub_per_1m": 214,
+      "currency": "RUB",
+      "price_status": "user-supplied",
+      "source": "Beget AI Gateway catalog text pasted by user on 2026-12-15",
+      "catalog_tags": [
+        "Агентские сценарии",
+        "Баланс цена/качество"
+      ],
+      "description": "Модель для работы с кодом и внешними инструментами. Может запросить результаты тестов и предложить исправление.",
+      "context_limit_tokens": 1000000,
+      "runtime_availability": "unverified",
+      "tool_calling": null,
+      "role_assignments": []
+    },
+    {
+      "display_name": "GLM 5.3 Flash",
+      "provider": "Beget AI Gateway",
+      "provider_id": null,
+      "model_id": null,
+      "input_price_rub_per_1m": 5,
+      "output_price_rub_per_1m": 10,
+      "currency": "RUB",
+      "price_status": "user-supplied",
+      "source": "Beget AI Gateway catalog text pasted by user on 2026-12-15",
+      "catalog_tags": [
+        "Дешёвая быстрая",
+        "Длинный контекст"
+      ],
+      "description": "Найдёт нужные сведения в большой подборке текстов и вернёт их в заданном формате.",
+      "context_limit_tokens": 1000000,
+      "runtime_availability": "unverified",
+      "tool_calling": null,
+      "role_assignments": []
+    },
+    {
+      "display_name": "GPT-6 Astra",
+      "provider": "Beget AI Gateway",
+      "provider_id": null,
+      "model_id": null,
+      "input_price_rub_per_1m": 1257,
+      "output_price_rub_per_1m": 6282,
+      "currency": "RUB",
+      "price_status": "user-supplied",
+      "source": "Beget AI Gateway catalog text pasted by user on 2026-12-15",
+      "catalog_tags": [
+        "Сложные задачи",
+        "Универсальная"
+      ],
+      "description": "Модель OpenAI для инженерных и исследовательских задач. Сопоставит гипотезы и предложит эксперимент для их проверки.",
+      "context_limit_tokens": 1100000,
+      "runtime_availability": "unverified",
+      "tool_calling": null,
+      "role_assignments": []
+    },
+    {
+      "display_name": "GPT-6 Luna",
+      "provider": "Beget AI Gateway",
+      "provider_id": null,
+      "model_id": null,
+      "input_price_rub_per_1m": 13,
+      "output_price_rub_per_1m": 63,
+      "currency": "RUB",
+      "price_status": "user-supplied",
+      "source": "Beget AI Gateway catalog text pasted by user on 2026-12-15",
+      "catalog_tags": [
+        "Дешёвая быстрая",
+        "Баланс цена/качество"
+      ],
+      "description": "Быстрая и недорогая модель OpenAI для диалогов. Подойдёт чат-боту, который отвечает на частые вопросы.",
+      "context_limit_tokens": 1100000,
+      "runtime_availability": "unverified",
+      "tool_calling": null,
       "role_assignments": []
     },
     {
@@ -98,32 +415,316 @@
       "input_price_rub_per_1m": 252,
       "output_price_rub_per_1m": 1257,
       "currency": "RUB",
-      "price_status": "user-provided",
-      "model_status": "paid-candidate",
-      "price_date": "2026-12-15",
-      "source": "user-provided project conversation",
+      "price_status": "user-supplied",
+      "source": "Beget AI Gateway catalog text pasted by user on 2026-12-15",
+      "catalog_tags": [
+        "Универсальная",
+        "Рекомендовано Beget"
+      ],
+      "description": "Универсальная модель OpenAI для разработки. Поможет пройти от требований к правкам в коде и проверить результат.",
+      "context_limit_tokens": 1100000,
       "runtime_availability": "unverified",
       "tool_calling": null,
-      "context_limit_tokens": null,
+      "role_assignments": []
+    },
+    {
+      "display_name": "GPT-6.2 Astra",
+      "provider": "Beget AI Gateway",
+      "provider_id": null,
+      "model_id": null,
+      "input_price_rub_per_1m": 972,
+      "output_price_rub_per_1m": 4859,
+      "currency": "RUB",
+      "price_status": "user-supplied",
+      "source": "Beget AI Gateway catalog text pasted by user on 2026-12-15",
+      "catalog_tags": [
+        "Сложные задачи",
+        "Кодинг"
+      ],
+      "description": "Поможет найти причину ошибки в большом проекте, проследить зависимости и спланировать исправление.",
+      "context_limit_tokens": 1100000,
+      "runtime_availability": "unverified",
+      "tool_calling": null,
+      "role_assignments": []
+    },
+    {
+      "display_name": "GPT-6.2 Sol",
+      "provider": "Beget AI Gateway",
+      "provider_id": null,
+      "model_id": null,
+      "input_price_rub_per_1m": 243,
+      "output_price_rub_per_1m": 1215,
+      "currency": "RUB",
+      "price_status": "user-supplied",
+      "source": "Beget AI Gateway catalog text pasted by user on 2026-12-15",
+      "catalog_tags": [
+        "Кодинг",
+        "Универсальная"
+      ],
+      "description": "Сопоставит требования с кодом, предложит изменения и подготовит тесты.",
+      "context_limit_tokens": 1100000,
+      "runtime_availability": "unverified",
+      "tool_calling": null,
+      "role_assignments": []
+    },
+    {
+      "display_name": "Grok 4.20",
+      "provider": "Beget AI Gateway",
+      "provider_id": null,
+      "model_id": null,
+      "input_price_rub_per_1m": 152,
+      "output_price_rub_per_1m": 304,
+      "currency": "RUB",
+      "price_status": "user-supplied",
+      "source": "Beget AI Gateway catalog text pasted by user on 2026-12-15",
+      "catalog_tags": [
+        "Экспериментальная",
+        "Длинный контекст"
+      ],
+      "description": "Модель xAI с контекстом до 2 млн токенов. Восстановит ход событий по длинной переписке или журналу сервиса.",
+      "context_limit_tokens": 2000000,
+      "runtime_availability": "unverified",
+      "tool_calling": null,
+      "role_assignments": []
+    },
+    {
+      "display_name": "Grok 4.7",
+      "provider": "Beget AI Gateway",
+      "provider_id": null,
+      "model_id": null,
+      "input_price_rub_per_1m": 243,
+      "output_price_rub_per_1m": 729,
+      "currency": "RUB",
+      "price_status": "user-supplied",
+      "source": "Beget AI Gateway catalog text pasted by user on 2026-12-15",
+      "catalog_tags": [
+        "Универсальная",
+        "Экспериментальная"
+      ],
+      "description": "Модель xAI для рассуждений и кода. По описанию ошибки подскажет, где искать причину сбоя.",
+      "context_limit_tokens": 500000,
+      "runtime_availability": "unverified",
+      "tool_calling": null,
+      "role_assignments": []
+    },
+    {
+      "display_name": "Kimi K2.6",
+      "provider": "Beget AI Gateway",
+      "provider_id": null,
+      "model_id": null,
+      "input_price_rub_per_1m": 122,
+      "output_price_rub_per_1m": 426,
+      "currency": "RUB",
+      "price_status": "user-supplied",
+      "source": "Beget AI Gateway catalog text pasted by user on 2026-12-15",
+      "catalog_tags": [
+        "Длинный контекст",
+        "Агентские сценарии"
+      ],
+      "description": "Модель для исследовательских ассистентов. Может запросить сведения из нескольких источников и собрать их в один ответ.",
+      "context_limit_tokens": 262000,
+      "runtime_availability": "unverified",
+      "tool_calling": null,
+      "role_assignments": []
+    },
+    {
+      "display_name": "Kimi K3",
+      "provider": "Beget AI Gateway",
+      "provider_id": null,
+      "model_id": null,
+      "input_price_rub_per_1m": 365,
+      "output_price_rub_per_1m": 1823,
+      "currency": "RUB",
+      "price_status": "user-supplied",
+      "source": "Beget AI Gateway catalog text pasted by user on 2026-12-15",
+      "catalog_tags": [
+        "Агентские сценарии",
+        "Длинный контекст"
+      ],
+      "description": "Модель с большим контекстом и поддержкой внешних инструментов. Сверит подборку документов с данными из подключённой системы.",
+      "context_limit_tokens": 1000000,
+      "runtime_availability": "unverified",
+      "tool_calling": null,
+      "role_assignments": []
+    },
+    {
+      "display_name": "Llama 4 Maverick",
+      "provider": "Beget AI Gateway",
+      "provider_id": null,
+      "model_id": null,
+      "input_price_rub_per_1m": 43,
+      "output_price_rub_per_1m": 122,
+      "currency": "RUB",
+      "price_status": "user-supplied",
+      "source": "Beget AI Gateway catalog text pasted by user on 2026-12-15",
+      "catalog_tags": [
+        "Универсальная",
+        "Экспериментальная"
+      ],
+      "description": "Универсальная модель Meta с открытыми весами. На ней удобно сравнивать, как разные инструкции меняют ответы помощника.",
+      "context_limit_tokens": 524000,
+      "runtime_availability": "unverified",
+      "tool_calling": null,
+      "role_assignments": []
+    },
+    {
+      "display_name": "MiniMax M3",
+      "provider": "Beget AI Gateway",
+      "provider_id": null,
+      "model_id": null,
+      "input_price_rub_per_1m": 28,
+      "output_price_rub_per_1m": 107,
+      "currency": "RUB",
+      "price_status": "user-supplied",
+      "source": "Beget AI Gateway catalog text pasted by user on 2026-12-15",
+      "catalog_tags": [
+        "Дешёвая быстрая",
+        "Длинный контекст"
+      ],
+      "description": "Недорогая модель для длинных текстов. Выделит решения и открытые вопросы из переписки или отчёта.",
+      "context_limit_tokens": 524000,
+      "runtime_availability": "unverified",
+      "tool_calling": null,
+      "role_assignments": []
+    },
+    {
+      "display_name": "Qwen3 Coder Next",
+      "provider": "Beget AI Gateway",
+      "provider_id": null,
+      "model_id": null,
+      "input_price_rub_per_1m": 15,
+      "output_price_rub_per_1m": 98,
+      "currency": "RUB",
+      "price_status": "user-supplied",
+      "source": "Beget AI Gateway catalog text pasted by user on 2026-12-15",
+      "catalog_tags": [
+        "Кодинг"
+      ],
+      "description": "Специализированная модель для программирования. Проверит правки в коде и предложит тесты для граничных случаев.",
+      "context_limit_tokens": 262000,
+      "runtime_availability": "unverified",
+      "tool_calling": null,
+      "role_assignments": []
+    },
+    {
+      "display_name": "Qwen3.7 Max",
+      "provider": "Beget AI Gateway",
+      "provider_id": null,
+      "model_id": null,
+      "input_price_rub_per_1m": 180,
+      "output_price_rub_per_1m": 538,
+      "currency": "RUB",
+      "price_status": "user-supplied",
+      "source": "Beget AI Gateway catalog text pasted by user on 2026-12-15",
+      "catalog_tags": [
+        "Универсальная",
+        "Длинный контекст"
+      ],
+      "description": "Универсальная модель для работы с русскоязычными текстами. Сократит длинный отчёт, сохранив выводы и аргументы.",
+      "context_limit_tokens": 1000000,
+      "runtime_availability": "unverified",
+      "tool_calling": null,
+      "role_assignments": []
+    },
+    {
+      "display_name": "Qwen3.8 Max",
+      "provider": "Beget AI Gateway",
+      "provider_id": null,
+      "model_id": null,
+      "input_price_rub_per_1m": 243,
+      "output_price_rub_per_1m": 729,
+      "currency": "RUB",
+      "price_status": "user-supplied",
+      "source": "Beget AI Gateway catalog text pasted by user on 2026-12-15",
+      "catalog_tags": [
+        "Универсальная",
+        "Длинный контекст"
+      ],
+      "description": "Модель семейства Qwen с большим контекстом. Сравнит версии документа на русском и объяснит, что изменилось.",
+      "context_limit_tokens": 1000000,
+      "runtime_availability": "unverified",
+      "tool_calling": null,
+      "role_assignments": []
+    },
+    {
+      "display_name": "Qwen4 Max",
+      "provider": "Beget AI Gateway",
+      "provider_id": null,
+      "model_id": null,
+      "input_price_rub_per_1m": 174,
+      "output_price_rub_per_1m": 520,
+      "currency": "RUB",
+      "price_status": "user-supplied",
+      "source": "Beget AI Gateway catalog text pasted by user on 2026-12-15",
+      "catalog_tags": [
+        "Универсальная",
+        "Агентские сценарии"
+      ],
+      "description": "Сверит материалы проекта и поможет выполнить последовательность действий через подключённые инструменты.",
+      "context_limit_tokens": 1000000,
+      "runtime_availability": "unverified",
+      "tool_calling": null,
+      "role_assignments": []
+    },
+    {
+      "display_name": "Text Embedding 3 Large",
+      "provider": "Beget AI Gateway",
+      "provider_id": null,
+      "model_id": null,
+      "input_price_rub_per_1m": 17,
+      "output_price_rub_per_1m": 0,
+      "currency": "RUB",
+      "price_status": "user-supplied",
+      "source": "Beget AI Gateway catalog text pasted by user on 2026-12-15",
+      "catalog_tags": [
+        "Универсальная"
+      ],
+      "description": "Модель OpenAI для поиска по смыслу. Поможет найти нужный фрагмент в базе, где много похожих документов.",
+      "context_limit_tokens": 8000,
+      "runtime_availability": "unverified",
+      "tool_calling": null,
+      "role_assignments": []
+    },
+    {
+      "display_name": "Text Embedding 3 Small",
+      "provider": "Beget AI Gateway",
+      "provider_id": null,
+      "model_id": null,
+      "input_price_rub_per_1m": 3,
+      "output_price_rub_per_1m": null,
+      "currency": "RUB",
+      "price_status": "incomplete-user-supplied",
+      "source": "Beget AI Gateway catalog text pasted by user on 2026-12-15",
+      "catalog_tags": [
+        "Дешёвая быстрая",
+        "Баланс цена/качество"
+      ],
+      "description": "Компактная и недорогая модель OpenAI для сравнения текстов по смыслу. Сгруппирует обращения с разными формулировками одной проблемы.",
+      "context_limit_tokens": 8000,
+      "runtime_availability": "unverified",
+      "tool_calling": null,
       "role_assignments": []
     }
   ],
-  "unpriced_models": [],
   "validation_rules": [
-    "A paid model must not be called if provider_id or model_id is unknown.",
-    "A paid model must not be called if either input or output price is unknown.",
-    "A paid model must not be called if price freshness or source cannot be validated.",
-    "Runtime availability must be verified independently; catalog presence does not prove availability.",
-    "Do not infer tool-calling support or context limits from model names.",
-    "Do not enable paid calls or paid fallback based solely on this registry."
+    "Do not call a paid model if provider_id or model_id is unknown.",
+    "Do not call a paid model if input or output price is unknown.",
+    "Catalog presence does not prove runtime availability.",
+    "Do not infer tool-calling support from descriptive labels.",
+    "Do not enable paid calls or paid fallback based solely on this registry.",
+    "Keep embedding models distinct from chat/generation models when building routing."
   ],
   "completion": {
     "status": "incomplete",
-    "missing": [
-      "The complete original user-provided Beget AI Gateway model and tariff list",
-      "Exact provider IDs and model IDs for each entry",
-      "Any additional tariff dimensions such as cached input, image, audio, or other token classes where applicable"
+    "model_entries": 34,
+    "entries_with_missing_prices": [
+      "Text Embedding 3 Small"
     ],
-    "next_action": "Import the complete original price list verbatim, then validate each entry before marking catalog_complete true."
+    "missing": [
+      "Output price for Text Embedding 3 Small: source text was cut off immediately after the price label.",
+      "Exact provider IDs and model IDs for every entry.",
+      "Independent runtime availability and capabilities verification."
+    ],
+    "next_action": "Obtain the remainder of the Text Embedding 3 Small tariff line and exact API model identifiers; only then consider marking the catalog complete."
   }
 }
