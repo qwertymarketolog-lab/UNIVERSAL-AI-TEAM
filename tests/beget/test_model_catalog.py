@@ -67,6 +67,12 @@ class BegetCatalogTests(unittest.TestCase):
                 model_catalog.fetch_catalog(opener=opener)
         self.assertIsNone(opener.request)
 
+    def test_api_key_with_header_newline_is_rejected(self):
+        opener = FakeOpener(FakeResponse(self.payload([{"id": "x"}])))
+        with self.assertRaisesRegex(model_catalog.CatalogError, "invalid characters"):
+            model_catalog.fetch_catalog("bad\\nkey", opener=opener)
+        self.assertIsNone(opener.request)
+
     def test_http_error_does_not_expose_response_body_or_key(self):
         error = urllib.error.HTTPError(model_catalog.API_URL, 401, "unauthorized", {}, io.BytesIO(b"secret body"))
         opener = FakeOpener(error=error)
