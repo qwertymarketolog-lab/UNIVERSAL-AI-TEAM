@@ -24,7 +24,7 @@ from typing import Any
 
 from audit import audit_event
 from project_registry import RegistryError, resolve_project
-from project_security import AccessDenied, assert_session_project, opencode_permission_rules
+from project_security import AccessDenied, assert_session_project
 
 HOST = "127.0.0.1"
 PORT = int(os.environ.get("ADAPTER_PORT", "8765"))
@@ -113,13 +113,9 @@ def create_session(project_id: str, label: str) -> dict[str, Any]:
         raise ValueError(str(exc)) from exc
     directory = str(project.root)
     safe_label = re.sub(r"[^a-zA-Z0-9 _.-]", "", label).strip()[:60] or "staging"
-    rules = opencode_permission_rules(project)
     query = urllib.parse.urlencode({"directory": directory})
-    result = oc("POST", "/session?" + query, {
-        "title": "STAGING " + safe_label,
-        "agent": "explore",
-        "permission": rules,
-    })
+    # OpenCode 1.19.6 session.create accepts title metadata only.
+    result = oc("POST", "/session?" + query, {"title": "STAGING " + safe_label})
     sid = result.get("id") if isinstance(result, dict) else None
     if not isinstance(sid, str) or not sid:
         raise RuntimeError("OpenCode did not return a session ID")
@@ -212,11 +208,8 @@ def stage_qa(sid: str) -> dict[str, Any]:
     except (RegistryError, AccessDenied) as exc:
         raise ValueError("Session project is no longer authorized") from exc
     rules = opencode_permission_rules(project)
-    created = oc("POST", "/session?" + query, {
-        "title": "INDEPENDENT QA " + sid[:16],
-        "agent": "general",
-        "permission": rules,
-    })
+    # OpenCode 1.19.6 session.create accepts title metadata only.
+    created = oc("POST", "/session?" + query, {"title": "INDEPENDENT QA " + sid[:16]})
     qa_sid = created.get("id") if isinstance(created, dict) else None
     if not isinstance(qa_sid, str) or not qa_sid:
         raise RuntimeError("OpenCode did not return a QA session ID")
