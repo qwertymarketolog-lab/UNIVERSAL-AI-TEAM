@@ -136,7 +136,7 @@ def current_branch(project_root: Path) -> str:
 
 def _canonical_github_remote(value: str) -> str:
     value = value.strip()
-    ssh = re.fullmatch(r"git@github\\.com:([^/]+/[^/]+?)(?:\\.git)?", value)
+    ssh = re.fullmatch(r"git@github\.com:([^/]+/[^/]+?)(?:\.git)?", value)
     if ssh:
         return ssh.group(1).removesuffix(".git").lower()
     parsed = urllib.parse.urlsplit(value)
