@@ -8,6 +8,7 @@ on:
       - "integrations/host-adapter/**"
       - "registry/projects/**"
       - "tests/host-adapter/**"
+      - "scripts/**"
       - ".github/workflows/host-adapter-verification.yml"
   workflow_dispatch:
 
