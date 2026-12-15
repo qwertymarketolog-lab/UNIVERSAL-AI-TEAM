@@ -422,6 +422,7 @@ def _panel_render(screen: str, user_id: int, chat_id: int) -> tuple[str, list[li
                 [_panel_button("🎨 Дизайнер", user_id, chat_id, "open:ds")],
                 [_panel_button("📄 Отчёты и результаты", user_id, chat_id, "open:rp")],
                 [_panel_button("🧪 Проверка QA", user_id, chat_id, "open:qa")],
+                [_panel_button("🧹 Уборка ПК", user_id, chat_id, "pc_audit")],
             ]
         elif screen == "st":
             health = oc("/global/health")
@@ -541,7 +542,27 @@ def handle_callback(query: dict[str, Any]) -> None:
     stack = PANEL_STACKS.setdefault(chat_id, ["mn"])
 
     try:
-        if action.startswith("open:"):
+        if action == "pc_audit":
+            send(chat_id, "🔎 Запускаю ограниченную инвентаризацию /root. Только метаданные; содержимое файлов не читается. Удаление и изменение файлов недоступны.")
+            result = adapter_request("/pc-audit", {})
+            lines = [
+                "🧹 Инвентаризация ПК завершена",
+                f"Статус: {result.get('status', 'UNKNOWN')}",
+                f"Проверено записей: {result.get('entries_examined', 0)}",
+                f"Ошибок доступа: {result.get('permission_errors', 0)}",
+                f"Ограничен объём: {'да' if result.get('truncated') else 'нет'}",
+                "",
+                "Крупнейшие каталоги (оценка по метаданным):",
+            ]
+            for item in result.get("directories", [])[:15]:
+                size_mb = item.get("bytes", 0) / (1024 * 1024)
+                lines.append(f"• {item.get('directory')}: {size_mb:.1f} MiB ({item.get('files', 0)} файлов)")
+            lines.extend(["", "Git-репозитории:"])
+            lines.extend("• " + str(path) for path in result.get("git_repositories", [])[:20])
+            lines.extend(["", "Содержимое файлов не читалось. Ничего не удалено и не изменено."])
+            send(chat_id, "\n".join(lines)[:3900])
+            screen = "mn"
+        elif action.startswith("open:"):
             screen = action.split(":", 1)[1]
             if screen not in {"st", "tm", "ss", "nw", "ds", "rp", "qa"}:
                 screen = "mn"

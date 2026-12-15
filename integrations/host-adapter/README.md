@@ -32,3 +32,17 @@ with mode `600`, containing `ADAPTER_SECRET`. OpenCode Basic Auth is read from
 `/var/lib/universal-ai-team/sessions`.
 
 The systemd unit is a template and requires installation-path review before use.
+
+
+## PC inventory (staging, metadata-only)
+
+- `POST /pc-audit` — fixed-scope inventory of `/root`; the request body must be empty.
+- The collector reads filesystem metadata only (names, types and sizes); it never opens file contents.
+- Symlinks are not followed. Sensitive names and directories such as `.ssh`, `.gnupg`,
+  `.aws`, `.kube`, `.docker`, `.config`, `.env`, token/credential/password/key names
+  are excluded.
+- Traversal is bounded to 50,000 entries and six directory levels.
+- The Telegram inline panel exposes this as **🧹 Уборка ПК**. It reports an inventory only;
+  it does not delete, move, rename or modify anything.
+- This does not inspect remote GitHub repository contents or prove agent delegation.
+  Runtime installation and end-to-end verification on Kali remain required.

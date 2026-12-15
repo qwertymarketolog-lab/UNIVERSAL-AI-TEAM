@@ -23,6 +23,7 @@ from pathlib import Path
 from typing import Any
 
 from audit import audit_event
+from pc_audit import inventory_root
 from project_registry import RegistryError, resolve_project
 from project_security import AccessDenied, assert_session_project
 
@@ -345,6 +346,7 @@ class Handler(BaseHTTPRequestHandler):
                 "/report": "session.report",
                 "/evidence": "session.evidence",
                 "/abort": "session.abort",
+                "/pc-audit": "pc.audit.metadata",
             }
             if route not in route_operations:
                 self.send_json(404, {"error": "not_found"})
@@ -370,6 +372,10 @@ class Handler(BaseHTTPRequestHandler):
                     result = report(str(data.get("session_id", "")))
                 elif route == "/evidence":
                     result = evidence(str(data.get("session_id", "")))
+                elif route == "/pc-audit":
+                    if data:
+                        raise ValueError("PC audit accepts no parameters; scope is fixed to /root")
+                    result = inventory_root()
                 else:
                     result = abort(str(data.get("session_id", "")))
             except Exception as operation_error:

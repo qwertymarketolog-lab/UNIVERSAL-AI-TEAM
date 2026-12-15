@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - feature/github-project-registry
+      - feat/telegram-pc-audit-intake
     paths:
       - "integrations/host-adapter/**"
       - "registry/projects/**"
