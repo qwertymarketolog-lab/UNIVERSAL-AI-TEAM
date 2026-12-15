@@ -13,6 +13,7 @@
     "lead": [
       "opencode/deepseek-v4.1-flash-free",
       "opencode/big-pickle",
+      "beget/gpt-6.2-sol",
       "beget/gpt-6.2-astra",
       "beget/claude-opus-5.5"
     ],
@@ -227,5 +228,16 @@
       "бот"
     ]
   },
-  "risk_note": "If multiple levels match, select the highest. Any production, data-loss, access, security-boundary, infrastructure-exposure or financial-impact signal forces level 6."
+  "risk_note": "If multiple levels match, select the highest. Any production, data-loss, access, security-boundary, infrastructure-exposure or financial-impact signal forces level 6.",
+  "model_selection_policy": {
+    "default_mode": "VERIFIED_FREE_ONLY",
+    "paid_models_enabled": false,
+    "automatic_paid_fallback": false,
+    "paid_candidates_are_declarations_only": true,
+    "paid_candidate_execution_requires_separate_owner_approval": true,
+    "unknown_availability_or_pricing": "DENY",
+    "runtime_active_required": true,
+    "lead_target_model": "beget/gpt-6.2-sol",
+    "lead_target_status": "DECLARED_NOT_RUNTIME_VERIFIED_AND_NOT_AUTHORIZED_FOR_PAID_INFERENCE"
+  }
 }
