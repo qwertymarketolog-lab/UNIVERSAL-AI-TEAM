@@ -91,6 +91,33 @@ def list_projects(registry_dir: Path | str | None = None) -> list[dict[str, str]
              "status": r["status"], "verification": r["verification"].get("status", "unknown")}
             for r in load_registry(registry_dir).values()]
 
+def current_branch(project_root: Path) -> str:
+    git_entry = project_root / ".git"
+    if git_entry.is_symlink():
+        raise RegistryError("Project Git metadata must not be a symlink")
+    if git_entry.is_dir():
+        git_dir = git_entry
+    elif git_entry.is_file():
+        pointer = git_entry.read_text(encoding="utf-8").strip()
+        if not pointer.startswith("gitdir: "):
+            raise RegistryError("Invalid linked-worktree Git pointer")
+        raw_git_dir = Path(pointer[8:])
+        git_dir = (project_root / raw_git_dir).resolve(strict=True) if not raw_git_dir.is_absolute() else raw_git_dir.resolve(strict=True)
+    else:
+        raise RegistryError("Project Git metadata is missing")
+    head = git_dir / "HEAD"
+    if head.is_symlink() or not head.is_file():
+        raise RegistryError("Project Git HEAD is unavailable")
+    value = head.read_text(encoding="utf-8").strip()
+    prefix = "ref: refs/heads/"
+    if not value.startswith(prefix):
+        raise RegistryError("Detached HEAD is not permitted for registered projects")
+    branch = value[len(prefix):]
+    if not branch or branch.startswith("/") or ".." in branch.split("/"):
+        raise RegistryError("Invalid checked-out branch")
+    return branch
+
+
 def resolve_project(project_id: str, registry_dir: Path | str | None = None) -> Project:
     if not isinstance(project_id, str) or not PROJECT_ID_RE.fullmatch(project_id):
         raise RegistryError("Invalid project ID")
@@ -111,6 +138,9 @@ def resolve_project(project_id: str, registry_dir: Path | str | None = None) -> 
         raise RegistryError("Verified project worktree is unavailable") from exc
     if not root.is_dir():
         raise RegistryError("Verified project worktree is not a directory")
+    branch = current_branch(root)
+    if branch not in record["github"]["allowed_branches"]:
+        raise RegistryError("Checked-out branch is not allowed for this project")
     access = record["access"]
     paths, operations = tuple(access["allowed_paths"]), frozenset(access["allowed_operations"])
     if not paths:

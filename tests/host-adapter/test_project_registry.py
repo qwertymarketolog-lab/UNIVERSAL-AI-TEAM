@@ -10,9 +10,9 @@ from audit import audit_event
 from project_registry import RegistryError, resolve_project
 from project_security import AccessDenied, authorize_path, assert_session_project
 
-def record(project_id, root, verified=True, paths=None):
+def record(project_id, root, verified=True, paths=None, branches=None):
     return {"schema_version": 1, "project_id": project_id, "display_name": project_id.upper(),
-        "github": {"repository_url": f"https://github.com/example/{project_id}.git", "allowed_branches": ["main"]},
+        "github": {"repository_url": f"https://github.com/example/{project_id}.git", "allowed_branches": branches if branches is not None else ["main"]},
         "local": {"worktrees": [{"path": str(root), "state": "verified" if verified else "reported_unverified", "evidence": "fixture"}]},
         "access": {"allowed_paths": paths if paths is not None else ["src/**"],
                    "allowed_operations": ["read", "list", "glob", "grep"], "execution_enabled": False},
@@ -30,6 +30,9 @@ class RegistrySecurityTests(unittest.TestCase):
         (self.b / "src").mkdir(parents=True)
         (self.a / "src/app.py").write_text("pass\n")
         (self.b / "src/secret.py").write_text("private\n")
+        for root in (self.a, self.b):
+            (root / ".git").mkdir()
+            (root / ".git" / "HEAD").write_text("ref: refs/heads/main\n")
     def tearDown(self):
         self.tmp.cleanup()
     def put(self, project_id="alpha", root=None, **kwargs):
@@ -37,6 +40,9 @@ class RegistrySecurityTests(unittest.TestCase):
             json.dumps(record(project_id, root or self.a, **kwargs)), encoding="utf-8")
     def project(self):
         return resolve_project("alpha", self.registry)
+    def test_disallowed_checked_out_branch_is_denied(self):
+        self.put(branches=["release"])
+        with self.assertRaises(RegistryError): self.project()
     def test_unverified_project_is_denied(self):
         self.put(verified=False)
         with self.assertRaises(RegistryError): self.project()
