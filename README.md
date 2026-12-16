@@ -20,6 +20,7 @@
 | [integrations/opencode/](integrations/opencode/) | OpenCode 1.19.6 source findings, safe config examples and primary/subagent test protocol |
 | [registry/INTEGRATIONS.md](registry/INTEGRATIONS.md) | Status of connected runtimes and bots |
 | [AGENTS.md](AGENTS.md) | Mandatory repository-level agent instructions |
+| [docs/agent-factory/](docs/agent-factory/README.md) | UAT Agent Factory target architecture and implementation roadmap |
 | governance/ | Policies, permissions and evidence standards |
 | registry/ | Project, model and infrastructure registries |
 | team/ | Agent roles and handoff protocol |
@@ -54,3 +55,4 @@ The repository now contains the AI manifest, mandatory agent instructions, gover
 - [Control plane](operations/CONTROL_PLANE.md)
 - [Roadmap](tasks/ROADMAP.md)
 - [Task template](tasks/TASK_TEMPLATE.md)
+- [UAT Agent Factory architecture](docs/agent-factory/README.md)
