@@ -15,7 +15,7 @@
 | [AI_MANIFEST.md](AI_MANIFEST.md) | Main AI constitution and startup protocol |
 | [PRODUCT_VISION.md](PRODUCT_VISION.md) | What the universal system is being built to do |
 | [prompts/UNIVERSAL_AGENT_INSTRUCTIONS.md](prompts/UNIVERSAL_AGENT_INSTRUCTIONS.md) | Common instructions for every connected AI bot |
-| [architecture/SYSTEM_ARCHITECTURE.md](architecture/SYSTEM_ARCHITECTURE.md) | System layers, data flow and security boundaries |
+| [architecture/SYSTEM_ARCHITECTURE.md](architecture/SYSTEM_ARCHITECTURE.md) | System layers, data flow and security boundaries |\n| [architecture/ANYMODEL_BEGET_COMPARISON.md](architecture/ANYMODEL_BEGET_COMPARISON.md) | Preliminary AnyModel vs Beget provider comparison |\n| [architecture/AI_PROVIDER_INTEGRATION_PLAN.md](architecture/AI_PROVIDER_INTEGRATION_PLAN.md) | Additive provider integration plan preserving existing routes |\n| [architecture/PROVIDER_ROUTING_POLICY.md](architecture/PROVIDER_ROUTING_POLICY.md) | Capability-based routing, budget and fallback policy |\n| [tasks/PROVIDER_BENCHMARK.md](tasks/PROVIDER_BENCHMARK.md) | Reproducible AnyModel vs Beget benchmark protocol |
 | [integrations/](integrations/) | Onboarding contract and profiles for each AI runtime |
 | [integrations/opencode/](integrations/opencode/) | OpenCode 1.19.6 source findings, safe config examples and primary/subagent test protocol |
 | [registry/INTEGRATIONS.md](registry/INTEGRATIONS.md) | Status of connected runtimes and bots |
