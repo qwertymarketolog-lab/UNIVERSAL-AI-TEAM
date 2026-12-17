@@ -69,3 +69,17 @@ Acceptance:
 - OpenCode version, listener/bind address and agent/model inventory checked without printing credentials.
 - Findings classified with timestamp and evidence; unresolved items remain UNKNOWN/HOLD.
 - Proposed implementation diff and required approvals presented before any host write.
+
+
+## Provider integration work — AnyModel + Beget
+
+- [x] Record preliminary provider comparison and evidence limitations.
+- [x] Define additive AnyModel integration plan that preserves Beget and current runtime configuration.
+- [x] Define capability-based routing, verification states, budget controls and fallback restrictions.
+- [x] Define a reproducible provider benchmark protocol.
+- [ ] Verify AnyModel API documentation, exact model IDs, authentication and billing semantics.
+- [ ] Run isolated AnyModel smoke and capability tests without changing production configuration.
+- [ ] Benchmark AnyModel against Beget with identical workloads and reconcile actual billed usage.
+- [ ] Review results and obtain explicit owner approval before any production routing/configuration change.
+
+Current status: documentation complete; runtime integration and benchmark NOT RUN. No provider configuration was changed by this task.
