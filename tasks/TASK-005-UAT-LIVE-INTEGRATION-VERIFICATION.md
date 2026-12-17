@@ -31,9 +31,8 @@ This task starts with a READ-ONLY preflight and runtime verification.
 - Do not edit global OpenCode configuration (`~/.config/opencode/opencode.json`) or Sleepytoken configuration.
 - Do not modify project files, service definitions, environment files, or persistent catalog data during the initial verification.
 - Do not restart, stop, or replace running services.
-- Do not expose, print, copy into reports, or request API keys, bearer tokens, or secret environment values.
+- Do not expose, print, copy into reports, or request API keys, bearer tokens, session cookies, or secret environment values.
 - Do not perform paid inference, paid benchmarks, or paid fallback.
-- Do not make external network calls unless separately approved.
 - Do not disable or bypass Provider Policy, Dispatcher, quota checks, or admission controls.
 - Do not infer that a model is free or available from its name, provider label, or presence in a config.
 - Unknown price, quota, availability, or provider contract remains fail-closed.
@@ -41,7 +40,9 @@ This task starts with a READ-ONLY preflight and runtime verification.
 - Auditor must remain `opencode/nemotron-3.5-lightning-free`.
 - Do not create a second Model Hub, Router, Dispatcher, Gateway, or task queue.
 
-If a test requires a configuration change, service restart, network access, secret handling, or inference request, stop that test and report the exact blocker. Request a separate owner authorization rather than proceeding.
+**Owner authorization added:** public AnyModel catalog/documentation lookup and read-only catalog metadata retrieval are authorized for TASK-005. This is limited to official public AnyModel pages and read-only catalog/status endpoints using an already configured credential or browser session. Never request the user to paste a key or cookie. Never print secrets. Do not call inference, balance/top-up, purchase, or mutation endpoints. If authenticated catalog retrieval cannot be performed safely using an existing credential/session, stop and report HOLD; do not ask for or expose credentials.
+
+If a test requires a configuration change, service restart, secret disclosure, paid inference, or mutation endpoint, stop that test and report the exact blocker. Request a separate owner authorization rather than proceeding.
 
 ## 3. Phase A — Preserve and establish baseline
 
@@ -74,7 +75,32 @@ Using only already-running local services and an already-authorized credential a
 
 Do not assume the Gateway returns 46 merely because OpenCode previously listed 46. The live response is the evidence.
 
-## 5. Phase C — OpenCode integration
+## 5. Phase C — AnyModel official catalog discovery and synchronization assessment
+
+Use official sources:
+
+- Public catalog and pricing/capability reference: `https://anymodel.org/ru/models` and the user's catalog page `https://anymodel.org/app/model-catalog`.
+- Official API integration documentation: `https://anymodel.org/ru/skills/anymodel/anymodel-api`.
+- OpenAI-compatible API base: `https://anymodel.org/v1`.
+- The documented authenticated `GET /v1/models` endpoint is the authoritative list of model IDs exposed to the configured API key. Do not substitute guessed IDs or a scraped browser list for this response.
+- The account-specific web catalog may expose additional metadata. Treat any undocumented/private `/api/me/*` or `/api/status/*` endpoints as unverified until confirmed by official documentation or safe observation of the official site; do not build a dependency on an undocumented endpoint.
+
+Tasks:
+
+1. Record public catalog's current advertised model count and date/time of observation.
+2. Retrieve the current key-scoped `GET /v1/models` response only if an existing authorized credential is already available in the local process environment. Never print it or include it in shell history.
+3. Compare key-scoped IDs with the three legacy AnyModel IDs in OpenCode config and existing Model Hub records.
+4. Classify each entry by capability using documented/source-provided metadata: chat/text, reasoning/decision, embeddings, reranking, image, audio, video, moderation, or other. Do not assume every catalog item supports `/v1/chat/completions`.
+5. Capture price, currency, input/output unit, context window, capability, availability/status, source, and observation timestamp only when supplied by a trustworthy source. Unknown fields remain UNKNOWN/null.
+6. Separate public catalog inventory from key-scoped API availability. The public catalog count is not proof that all models are enabled for the user's account/key.
+7. Do not assume any AnyModel model is free. AnyModel is pay-per-use; zero-price admission requires explicit, fresh, trustworthy price evidence for that exact model and applicable endpoint.
+8. Compare the AnyModel catalog importer already present in UAT with the official response schema. Report schema mismatches, missing metadata, unsupported modalities, and records skipped.
+9. Assess whether the existing `AnyModelCatalogSync` can ingest the complete authoritative list without losing provenance or overwriting known-good records with UNKNOWN. Do not modify code or persistent data in this task.
+10. Recommend a minimal follow-up implementation only if required. Do not implement it under TASK-005.
+
+No inference, embedding, image, audio, video, moderation, balance, purchase, or top-up requests are authorized by this phase.
+
+## 6. Phase D — OpenCode integration
 
 Without editing global configuration:
 
@@ -88,7 +114,7 @@ Without editing global configuration:
 
 If global configuration must change to complete the connection, stop and provide a proposed minimal diff for separate owner approval.
 
-## 6. Phase D — Three route readiness
+## 7. Phase E — Three route readiness
 
 For each route, produce a separate evidence-based status:
 
@@ -100,9 +126,11 @@ For each route, produce a separate evidence-based status:
 
 ### UAT-ANYMODEL
 - Existing AnyModel catalog client and admission policy are used.
-- Only fresh, active, inference-verified, zero-price candidates can pass.
+- Current key-scoped model IDs are reconciled with the public catalog and local catalog.
+- Only fresh, active, inference-verified, zero-price candidates can pass under the existing free-only policy.
 - Unknown, stale, nonzero-price, or unverified entries are denied.
 - No alias or automatic route bypasses policy.
+- Paid AnyModel use remains outside this task and requires separate explicit owner authorization.
 
 ### UAT-BEGET / BEGET-6
 - Profile and L1–L6 mappings load correctly.
@@ -119,7 +147,7 @@ For each route, distinguish:
 
 Do not collapse these into a single “working” status.
 
-## 7. Phase E — Dashboard consistency
+## 8. Phase F — Dashboard consistency
 
 Using the already-running loopback Dashboard:
 
@@ -130,7 +158,7 @@ Using the already-running loopback Dashboard:
 5. Verify Dashboard does not imply live inference readiness where only catalog metadata exists.
 6. Do not write config, edit models, rollback, or invoke mutation endpoints.
 
-## 8. Phase F — Tests and regression evidence
+## 9. Phase G — Tests and regression evidence
 
 Run relevant tests without changing source files or test fixtures:
 
@@ -146,7 +174,7 @@ Also record the known unrelated race:
 
 Do not label it harmless or fixed. It is a real concurrency issue outside TASK-005 unless new evidence changes that conclusion. Do not repair it under this task.
 
-## 9. Required final report
+## 10. Required final report
 
 Provide:
 
@@ -155,13 +183,14 @@ Provide:
 3. Gateway authentication results (never include token values).
 4. Actual Gateway catalog count and exact provider breakdown.
 5. Reconciliation of 46 / 8 / 2 with current evidence.
-6. OpenCode configuration mode: direct providers or UAT Gateway.
-7. Route readiness matrix for all three routes.
-8. Dashboard/catalog consistency result.
-9. Exact test results and known failures.
-10. Limitations and every check blocked by missing authorization, network, secrets, or required changes.
-11. Changed files: must be **none** for this read-only task.
-12. Separate verdicts: PASS / FAIL / HOLD.
+6. AnyModel public catalog count, key-scoped model count, exact ID diff, capability breakdown, and source timestamps.
+7. OpenCode configuration mode: direct providers or UAT Gateway.
+8. Route readiness matrix for all three routes.
+9. Dashboard/catalog consistency result.
+10. Exact test results and known failures.
+11. Limitations and every check blocked by missing authorization, network, secrets, or required changes.
+12. Changed files: must be **none** for this read-only task.
+13. Separate verdicts: PASS / FAIL / HOLD.
 
 Overall status must be one of:
 - **RUNTIME VERIFIED** — all permitted runtime checks pass and evidence proves the claimed integration.
@@ -171,6 +200,6 @@ Overall status must be one of:
 
 Do not mark RUNTIME VERIFIED if no end-to-end request has been safely verified. If an inference request is needed, stop and request explicit owner authorization for a separately scoped test. No paid inference is authorized by this task.
 
-## 10. Completion boundary
+## 11. Completion boundary
 
 TASK-005 is verification only. It does not authorize implementation changes, global configuration edits, service restarts, network exposure, paid requests, or fixes to unrelated concurrency defects. Any required changes must be proposed as a minimal, separately approved follow-up task.
