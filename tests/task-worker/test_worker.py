@@ -90,6 +90,8 @@ class WorkerTests(unittest.TestCase):
             OpenCodeRunner("opencode/deepseek-v4.1-flash-free", "uat-autonomous-lead", 60).model,
             "opencode/deepseek-v4.1-flash-free",
         )
+        with self.assertRaises(ValueError):
+            OpenCodeRunner(DEFAULT_MODEL, "lead", 60)
 
     def test_secret_patterns_are_redacted(self):
         raw = "api_key=abc123 secret:xyz Bearer abc.def.ghi ghp_12345678901234567890"
