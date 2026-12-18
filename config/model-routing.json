@@ -2,8 +2,7 @@
   "version": 1,
   "status": "ACTIVE_POLICY_UNVERIFIED_RUNTIME",
   "default_provider_preference": [
-    "opencode",
-    "beget"
+    "opencode"
   ],
   "paid_models_enabled": false,
   "automatic_paid_fallback": false,
@@ -264,7 +263,11 @@
       "inference_verification_note": "Only confirmed via live OpenCode smoke test. Ultra and Laguna remain unverified/ineligible until independently confirmed.",
       "automatic_router_forbidden": true,
       "paid_fallback": false
-    }
+    },
+    "scope": "opencode_dispatcher_free_only",
+    "beget_execution_path": "model_hub_only",
+    "beget_paid_requires_explicit_approval": true,
+    "beget_automatic_paid_fallback": false
   },
   "budget": {
     "status": "DECLARATIVE_SCHEMA_ONLY_NOT_ENFORCED",
@@ -273,7 +276,7 @@
     "per_task_limit": null,
     "per_team_limit": null,
     "warn_threshold_ratio": 0.7,
-    "stop_threshold_ratio": 1.0,
+    "stop_threshold_ratio": 1,
     "actual_cost": null,
     "provider": null,
     "model": null,
