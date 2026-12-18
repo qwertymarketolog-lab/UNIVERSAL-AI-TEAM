@@ -162,9 +162,7 @@ class TaskBudgetLedger:
             ).fetchone()
             if prior is not None:
                 db.rollback()
-                if prior["task_id"] == task_id and prior["amount_rub"] == amount and prior["state"] == "RESERVED":
-                    return Reservation(reservation_id, task_id, amount)
-                raise BudgetError("reservation_id_conflict")
+                raise BudgetError("reservation_id_already_used")
             available = limit - row["spent_rub"] - row["reserved_rub"]
             if row["exhausted"] or amount > available + 1e-9:
                 db.rollback()
