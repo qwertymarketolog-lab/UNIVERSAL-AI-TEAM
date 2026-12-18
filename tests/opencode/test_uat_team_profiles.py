@@ -109,6 +109,8 @@ class UATTeamProfileTests(unittest.TestCase):
         self.assertIn('delete("x-uat-task-id")', source)
         self.assertNotIn('set("x-uat-task-id", event.sessionID)', source)
         self.assertIn("MAX_PARENT_DEPTH", source)
+        self.assertIn("UAT_TASK_BUDGET_RUB ?? 60", source)
+        self.assertIn("ALLOWED_BUDGETS.has(ENV_BUDGET) ? ENV_BUDGET : 60", source)
 
 
 if __name__ == "__main__":
