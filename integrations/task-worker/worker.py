@@ -349,7 +349,7 @@ def main() -> int:
         roots = parse_roots(os.environ.get("UAT_WORKER_ALLOWED_ROOTS", ""))
         worker_id = os.environ.get("UAT_WORKER_ID", f"worker-{uuid.uuid4().hex[:12]}")
         model = os.environ.get("UAT_WORKER_MODEL", DEFAULT_MODEL)
-        agent = os.environ.get("UAT_WORKER_AGENT", "lead")
+        agent = os.environ.get("UAT_WORKER_AGENT", "uat-autonomous-lead")
         timeout = int(os.environ.get("UAT_WORKER_TIMEOUT_SECONDS", "1800"))
         poll = int(os.environ.get("UAT_WORKER_POLL_SECONDS", "5"))
         lease = int(os.environ.get("UAT_WORKER_LEASE_SECONDS", "90"))
