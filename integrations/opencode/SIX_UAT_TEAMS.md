@@ -21,10 +21,11 @@ The existing dual-team policy requires the Auditor to remain on `opencode/nemotr
 
 ## Budget and execution status
 
-Allowed task budgets are 30, 60, 90, and 120 RUB. Select the current limit before starting OpenCode, for example:
+Allowed task budgets are 30, 60, 90, and 120 RUB. The default is 60 RUB; override it before starting OpenCode when needed:
 
 ```bash
-export UAT_TASK_BUDGET_RUB=60
+# Optional: choose another supported limit
+# export UAT_TASK_BUDGET_RUB=30
 ```
 
 The budget plugin now resolves each request's OpenCode session ancestry through `ctx.session.get()` and uses the top-level session ID as the shared budget-ledger key. Child and nested-child sessions therefore resolve to the same root session ID. If a lookup fails, a cycle is found, or ancestry exceeds the depth limit, the plugin removes `x-uat-task-id`; the paid gateway then rejects the request because `metadata.task_id` is missing. It must never fall back to the child session ID.
