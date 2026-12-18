@@ -340,7 +340,7 @@ class SwitchIsolationTests(unittest.TestCase):
             FREE_AUDITOR: {"active": True, "price_known": True, "balance_sufficient": True},
         }
         beget_route = build_switch_route(
-            BEGET_PROFILE, "Исправь функцию и добавь тест", profiles=PROFILES,
+            BEGET_PROFILE, "Исправь функцию и добавь тест", profiles=enabled_beget_profiles(),
             routing_config=ROUTING_CONFIG, runtime=runtime, authorize_paid=True,
         )
         self.assertEqual(free_route["profile"], FREE_PROFILE)
