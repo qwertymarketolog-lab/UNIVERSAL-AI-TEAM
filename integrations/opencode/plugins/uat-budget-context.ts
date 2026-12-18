@@ -9,6 +9,8 @@ const MAX_PARENT_DEPTH = 32
 export default Plugin.define({
   id: "uat-budget-context",
   async setup(ctx) {
+    const sessionBudgets = new Map<string, number>()
+
     // Resolve every request to the top-level OpenCode session. OpenCode child
     // sessions expose parentID; the root session ID is the shared ledger key.
     // Any lookup failure is fail-closed: the paid gateway receives no task ID.
