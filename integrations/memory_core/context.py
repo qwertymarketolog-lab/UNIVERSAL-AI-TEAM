@@ -65,9 +65,22 @@ class ContextEngine:
         if not isinstance(event_limit, int) or isinstance(event_limit, bool) or not 1 <= event_limit <= 500:
             raise ValueError("event_limit must be between 1 and 500")
 
-        knowledge = self._memory.search_knowledge(
+        # Fetch task-scoped records independently so a large project-wide history
+        # cannot crowd them out before relevance ranking.
+        project_knowledge = self._memory.search_knowledge(
             project_id, limit=knowledge_limit
         )
+        task_knowledge = (
+            self._memory.search_knowledge(
+                project_id, task_id=task_id, limit=knowledge_limit
+            )
+            if task_id is not None else []
+        )
+        by_id = {
+            item["knowledge_id"]: item
+            for item in project_knowledge + task_knowledge
+        }
+        knowledge = list(by_id.values())
         terms = self._terms(query)
         knowledge.sort(
             key=lambda item: self._knowledge_score(item, terms, task_id),
@@ -94,6 +107,7 @@ class ContextEngine:
         truncated = False
 
         for section_name, records in sections:
+            section_started = False
             for record in records:
                 if section_name == "KNOWLEDGE":
                     line = (
@@ -109,9 +123,9 @@ class ContextEngine:
                         f"{record['payload']}"
                     )
                     record_id = record["event_id"]
-                prefix = f"\n\n{section_name}\n" if not any(
-                    part == section_name for part in text_parts
-                ) else "\n"
+                prefix = (
+                    f"\n\n{section_name}\n" if not section_started else "\n"
+                )
                 addition = prefix + line
                 if used_chars + len(addition) > max_chars:
                     remaining = max_chars - used_chars
@@ -122,6 +136,7 @@ class ContextEngine:
                     break
                 text_parts.append(addition)
                 used_chars += len(addition)
+                section_started = True
                 chosen.append({"type": section_name.lower().replace(" ", "_"), "id": record_id})
             if truncated:
                 break

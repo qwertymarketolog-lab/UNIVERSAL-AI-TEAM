@@ -114,6 +114,14 @@ class MemoryStoreFoundationTests(unittest.TestCase):
             with self.assertRaises(sqlite3.IntegrityError):
                 conn.execute("UPDATE memory_events SET event_type='changed' WHERE event_id=?", (event_id,))
 
+    def test_event_limit_selects_latest_events_but_returns_chronological_order(self):
+        project = self.store.register_project("UAT")
+        first = self.store.append_event("first", project_id=project)
+        second = self.store.append_event("second", project_id=project)
+        third = self.store.append_event("third", project_id=project)
+        events = self.store.list_events(project, limit=2)
+        self.assertEqual([event["event_id"] for event in events], [second, third])
+
     def test_knowledge_decisions_and_facts_are_retrievable(self):
         project = self.store.register_project("UAT")
         task = self.store.register_task(project)

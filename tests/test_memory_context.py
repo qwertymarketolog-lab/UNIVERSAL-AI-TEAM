@@ -68,6 +68,30 @@ class ContextEngineTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.engine.build_context(self.project, event_limit=501)
 
+    def test_task_knowledge_is_not_crowded_out_by_project_history(self):
+        for index in range(5):
+            self.api.record_knowledge(
+                self.project, "fact", f"Project fact {index}", f"General fact {index}."
+            )
+        task_decision = self.api.record_knowledge(
+            self.project, "decision", "Task-only decision", "Must remain retrievable.",
+            task_id=self.task,
+        )
+        result = self.engine.build_context(
+            self.project, task_id=self.task, knowledge_limit=2
+        )
+        included_ids = [item["id"] for item in result["included"]]
+        self.assertIn(task_decision, included_ids)
+
+    def test_section_headers_are_emitted_once(self):
+        self.api.record_knowledge(self.project, "fact", "One", "First.")
+        self.api.record_knowledge(self.project, "fact", "Two", "Second.")
+        self.api.append_event("one", project_id=self.project)
+        self.api.append_event("two", project_id=self.project)
+        result = self.engine.build_context(self.project)
+        self.assertEqual(result["text"].count("KNOWLEDGE"), 1)
+        self.assertEqual(result["text"].count("RECENT EVENTS"), 1)
+
     def test_context_is_deterministic_for_same_snapshot(self):
         self.api.record_knowledge(self.project, "decision", "Stable", "Same result.")
         one = self.engine.build_context(self.project)

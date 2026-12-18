@@ -367,10 +367,12 @@ class MemoryStore:
         if event_type:
             sql += " AND event_type=?"
             args.append(event_type)
-        sql += " ORDER BY occurred_at ASC, event_id ASC LIMIT ?"
+        sql += " ORDER BY occurred_at DESC, rowid DESC LIMIT ?"
         args.append(limit)
         with self._connect() as conn:
             rows = conn.execute(sql, args).fetchall()
+        # Select the newest bounded window, then expose it in chronological order.
+        rows = list(reversed(rows))
         result = []
         for row in rows:
             item = dict(row)
