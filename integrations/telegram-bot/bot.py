@@ -312,6 +312,8 @@ def help_text() -> str:
         "/panel — открыть inline-панель\n"
         "/task [текст] — поставить задачу в очередь (исполнение не запускается)\n"
         "/tasks — история задач\n"
+        "/tasks — список задач",
+        "/worker — heartbeat и состояние локального worker",
         "/task_result <id> — сохранённый результат задачи"
     )
 
@@ -567,6 +569,18 @@ def handle(message: dict[str, Any]) -> None:
             else:
                 PANEL_INPUT.add(chat_id)
                 send(chat_id, "Опиши задачу следующим сообщением. Задача будет сохранена в очередь; исполнение не запускается.")
+        elif command == "/worker":
+            workers = TASK_STORE.list_worker_heartbeats()
+            if not workers:
+                send(chat_id, "Worker heartbeat пока не зарегистрирован. Проверь, запущен ли локальный worker.")
+            else:
+                lines = [
+                    f"{item['worker_id']}: {item['status']} | "
+                    f"task={item.get('current_task_id') or '-'} | "
+                    f"heartbeat={item['last_heartbeat']}"
+                    for item in workers
+                ]
+                send(chat_id, "Состояние локальных workers:\n" + "\n".join(lines)[:3000])
         elif command == "/tasks":
             service = build_task_service(message)
             send(chat_id, _format_tasks(service.list_tasks(chat_id, 10)))
