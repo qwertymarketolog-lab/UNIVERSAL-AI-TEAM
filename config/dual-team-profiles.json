@@ -24,11 +24,41 @@
       "auditor": "opencode/nemotron-3.5-lightning-free",
       "auditor_policy": "always_free",
       "levels": {
-        "1": ["lead", "coder"],
-        "2": ["lead", "coder", "qa"],
-        "3": ["lead", "architect", "coder", "qa", "auditor"],
-        "4": ["lead", "architect", "coder", "qa", "auditor", "security"],
-        "5": ["lead", "architect", "project_manager", "researcher", "analyst", "coder", "qa", "security", "auditor"]
+        "1": [
+          "lead",
+          "coder"
+        ],
+        "2": [
+          "lead",
+          "coder",
+          "qa"
+        ],
+        "3": [
+          "lead",
+          "architect",
+          "coder",
+          "qa",
+          "auditor"
+        ],
+        "4": [
+          "lead",
+          "architect",
+          "coder",
+          "qa",
+          "auditor",
+          "security"
+        ],
+        "5": [
+          "lead",
+          "architect",
+          "project_manager",
+          "researcher",
+          "analyst",
+          "coder",
+          "qa",
+          "security",
+          "auditor"
+        ]
       },
       "role_models": {
         "lead": "opencode/deepseek-v4.1-flash-free",
@@ -47,7 +77,7 @@
       "description": "Команда Beget из шести уровней (L1-L6) с платными моделями. Платные задачи требуют явного выбора пользователя; Auditor остаётся на бесплатном Nemotron.",
       "max_level": 6,
       "beget_allowed": true,
-      "paid_models_enabled": true,
+      "paid_models_enabled": false,
       "paid_requires_explicit_approval": true,
       "automatic_paid_fallback": false,
       "auto_switch_to_free_forbidden": true,
@@ -58,12 +88,51 @@
       "auditor": "opencode/nemotron-3.5-lightning-free",
       "auditor_policy": "always_free",
       "levels": {
-        "1": ["lead", "coder"],
-        "2": ["lead", "coder", "qa"],
-        "3": ["lead", "architect", "coder", "qa", "auditor"],
-        "4": ["lead", "architect", "coder", "qa", "auditor", "security"],
-        "5": ["lead", "architect", "project_manager", "researcher", "analyst", "coder", "qa", "security", "auditor"],
-        "6": ["lead", "architect", "devops", "security", "coder", "qa", "auditor", "project_manager"]
+        "1": [
+          "lead",
+          "coder"
+        ],
+        "2": [
+          "lead",
+          "coder",
+          "qa"
+        ],
+        "3": [
+          "lead",
+          "architect",
+          "coder",
+          "qa",
+          "auditor"
+        ],
+        "4": [
+          "lead",
+          "architect",
+          "coder",
+          "qa",
+          "auditor",
+          "security"
+        ],
+        "5": [
+          "lead",
+          "architect",
+          "project_manager",
+          "researcher",
+          "analyst",
+          "coder",
+          "qa",
+          "security",
+          "auditor"
+        ],
+        "6": [
+          "lead",
+          "architect",
+          "devops",
+          "security",
+          "coder",
+          "qa",
+          "auditor",
+          "project_manager"
+        ]
       },
       "role_models": {
         "lead": "beget/gpt-6.2-sol",
