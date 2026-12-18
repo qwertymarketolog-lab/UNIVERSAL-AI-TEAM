@@ -96,7 +96,7 @@ class WorkerStore:
                 )
             """)
 
-    def heartbeat(self, worker_id: str, status: str, task_id: str | None = None) -> None:
+    def heartbeat(self, worker_id: str, status: str, task_id: str | None = None, lease_seconds: int = 90) -> None:
         now = iso(utcnow())
         with self.connect() as conn:
             conn.execute("""
@@ -111,7 +111,7 @@ class WorkerStore:
                 conn.execute("""
                     UPDATE worker_leases SET lease_expires_at=?,updated_at=?
                     WHERE task_id=? AND worker_id=?
-                """, (iso(utcnow() + timedelta(seconds=90)), now, task_id, worker_id))
+                """, (iso(utcnow() + timedelta(seconds=lease_seconds)), now, task_id, worker_id))
 
     def claim(self, worker_id: str, lease_seconds: int, max_attempts: int) -> dict[str, Any] | None:
         now_dt = utcnow()
@@ -124,7 +124,7 @@ class WorkerStore:
                        COALESCE(l.attempts,0) AS attempts
                 FROM tasks t LEFT JOIN worker_leases l ON l.task_id=t.task_id
                 WHERE t.status='QUEUED'
-                   OR (t.status='RUNNING' AND l.lease_expires_at <= ?)
+                   OR (t.status='RUNNING' AND (l.lease_expires_at IS NULL OR l.lease_expires_at <= ?))
                 ORDER BY t.created_at ASC LIMIT 25
             """, (now,)).fetchall()
             for row in rows:
@@ -196,6 +196,10 @@ class WorkerStore:
             conn.execute("DELETE FROM worker_leases WHERE task_id=?", (task_id,))
 
 
+class TaskCancelled(RuntimeError):
+    """Raised when an owner cancellation is observed during execution."""
+
+
 class OpenCodeRunner:
     """Non-interactive CLI invocation pinned to one explicitly FREE model."""
 
@@ -206,7 +210,7 @@ class OpenCodeRunner:
             raise ValueError("invalid OpenCode agent ID")
         self.model, self.agent, self.timeout = model, agent, timeout
 
-    def run(self, task: dict[str, Any], workspace: Path) -> str:
+    def run(self, task: dict[str, Any], workspace: Path, heartbeat: Any, cancelled: Any) -> str:
         prompt = (
             "Выполни задачу в этом Git worktree автономно и доведи её до проверяемого "
             "результата. Работай только внутри текущего проекта и его выделенной ветки. "
@@ -223,14 +227,41 @@ class OpenCodeRunner:
             "opencode", "run", "--agent", self.agent, "--model", self.model,
             "--format", "json", prompt,
         ]
-        completed = subprocess.run(
+        process = subprocess.Popen(
             command, cwd=workspace, stdin=subprocess.DEVNULL,
-            capture_output=True, text=True, timeout=self.timeout, check=False,
+            stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+            start_new_session=(os.name == "posix"),
         )
-        output = (completed.stdout or "").strip()
-        if completed.returncode != 0:
-            detail = (completed.stderr or output or "OpenCode exited unsuccessfully").strip()
-            raise RuntimeError(f"OpenCode exit={completed.returncode}: {detail[:1200]}")
+        deadline = time.monotonic() + self.timeout
+        stdout = stderr = ""
+        while True:
+            try:
+                stdout, stderr = process.communicate(timeout=5)
+                break
+            except TaskCancelled:
+                self.store.finish(task["task_id"], self.worker_id, "CANCELLED")
+            except subprocess.TimeoutExpired:
+                heartbeat()
+                if cancelled():
+                    process.terminate()
+                    try:
+                        process.communicate(timeout=5)
+                    except subprocess.TimeoutExpired:
+                        process.kill()
+                        process.communicate()
+                    raise TaskCancelled("owner requested cancellation")
+                if time.monotonic() >= deadline:
+                    process.terminate()
+                    try:
+                        process.communicate(timeout=5)
+                    except subprocess.TimeoutExpired:
+                        process.kill()
+                        process.communicate()
+                    raise subprocess.TimeoutExpired(command, self.timeout)
+        output = (stdout or "").strip()
+        if process.returncode != 0:
+            detail = (stderr or output or "OpenCode exited unsuccessfully").strip()
+            raise RuntimeError(f"OpenCode exit={process.returncode}: {detail[:1200]}")
         if not output:
             raise RuntimeError("OpenCode returned an empty result")
         return output[-12000:]
@@ -258,14 +289,23 @@ class Worker:
                     return
                 time.sleep(self.poll_seconds)
                 continue
-            self.store.heartbeat(self.worker_id, "RUNNING", task["task_id"])
+            self.store.heartbeat(self.worker_id, "RUNNING", task["task_id"], self.lease_seconds)
             try:
                 if self.store.task_status(task["task_id"]) == "CANCEL_REQUESTED":
                     self.store.finish(task["task_id"], self.worker_id, "CANCELLED")
                     continue
                 workspace = validate_workspace(task["project_dir"], self.roots)
-                result = self.runner.run(task, workspace)
-                self.store.finish(task["task_id"], self.worker_id, "DONE", response=result)
+                result = self.runner.run(
+                    task, workspace,
+                    heartbeat=lambda: self.store.heartbeat(
+                        self.worker_id, "RUNNING", task["task_id"], self.lease_seconds
+                    ),
+                    cancelled=lambda: self.store.task_status(task["task_id"]) == "CANCEL_REQUESTED",
+                )
+                if self.store.task_status(task["task_id"]) == "CANCEL_REQUESTED":
+                    self.store.finish(task["task_id"], self.worker_id, "CANCELLED")
+                else:
+                    self.store.finish(task["task_id"], self.worker_id, "DONE", response=result)
             except subprocess.TimeoutExpired:
                 self.store.retry_or_hold(
                     task["task_id"], self.worker_id, self.max_attempts,
