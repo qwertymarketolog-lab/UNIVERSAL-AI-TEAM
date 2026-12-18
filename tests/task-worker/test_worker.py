@@ -127,9 +127,7 @@ class WorkerTests(unittest.TestCase):
 
     def test_worker_completes_task_using_injected_runner(self):
         project = self.root / "project"
-        project.mkdir()
-        subprocess.run(["git", "init", "-b", "worker/test", str(project)], check=True,
-                       capture_output=True, timeout=10)
+        self.init_repo(project, "worker/test")
 
         class FakeRunner:
             def run(self, task, workspace, heartbeat, cancelled):
