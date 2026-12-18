@@ -8,6 +8,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "integrations"))
 sys.path.insert(0, str(ROOT / "integrations" / "opencode"))
 
+from model_hub.server import _apply_budget_headers
 from model_hub.budget import (
     BudgetError, BudgetExceeded, TaskBudgetLedger, estimate_request_cost,
 )
@@ -34,6 +35,32 @@ class BudgetEstimateTests(unittest.TestCase):
             estimate_request_cost({"messages": [], "max_tokens": 0},
                                   input_price_rub_per_million=1,
                                   output_price_rub_per_million=1)
+
+
+class BudgetHeaderTests(unittest.TestCase):
+    def test_opencode_headers_become_task_metadata(self):
+        class Headers(dict):
+            def get(self, key, default=None):
+                return super().get(key.casefold(), default)
+        payload = {"model": "beget/test", "metadata": {"source": "opencode"}}
+        headers = Headers({
+            "x-uat-task-id": "ses_123",
+            "x-uat-request-id": "req_123",
+            "x-uat-budget-rub": "90",
+        })
+        _apply_budget_headers(payload, headers)
+        self.assertEqual(payload["metadata"]["task_id"], "ses_123")
+        self.assertEqual(payload["metadata"]["request_id"], "req_123")
+        self.assertEqual(payload["metadata"]["budget_rub"], 90)
+        self.assertEqual(payload["metadata"]["source"], "opencode")
+
+    def test_invalid_budget_header_is_ignored(self):
+        class Headers(dict):
+            def get(self, key, default=None):
+                return super().get(key.casefold(), default)
+        payload = {"model": "beget/test"}
+        _apply_budget_headers(payload, Headers({"x-uat-budget-rub": "500"}))
+        self.assertNotIn("metadata", payload)
 
 
 class TaskBudgetLedgerTests(unittest.TestCase):
