@@ -67,8 +67,10 @@ class MemoryStoreFoundationTests(unittest.TestCase):
         self.store.map_legacy_id("task", "telegram", "old-1", "tsk_one")
         with self.assertRaises(IdentityConflict):
             self.store.map_legacy_id("task", "telegram", "old-1", "tsk_two")
-        with self.assertRaises(IdentityConflict):
-            self.store.map_legacy_id("task", "sleepytoken", "old-2", "tsk_one")
+        self.assertEqual(
+            self.store.map_legacy_id("task", "sleepytoken", "old-2", "tsk_one"),
+            "tsk_one",
+        )
 
     def test_refuses_to_create_database_or_attach_non_task_database(self):
         missing = Path(self.temp.name) / "missing.sqlite3"
@@ -80,6 +82,18 @@ class MemoryStoreFoundationTests(unittest.TestCase):
         with self.assertRaises(MemoryStoreError):
             MemoryStore(other)
         self.assertFalse(missing.exists())
+
+    def test_legacy_ids_from_both_task_stores_can_share_one_canonical_task(self):
+        self.store.map_legacy_id("task", "telegram-task-store", "uat-123", "tsk_shared")
+        self.store.map_legacy_id("task", "sleepytoken-task-store", "st-456", "tsk_shared")
+        self.assertEqual(
+            self.store.resolve_legacy_id("task", "telegram-task-store", "uat-123"),
+            "tsk_shared",
+        )
+        self.assertEqual(
+            self.store.resolve_legacy_id("task", "sleepytoken-task-store", "st-456"),
+            "tsk_shared",
+        )
 
     def test_foreign_keys_reject_orphan_run(self):
         with self.assertRaises(sqlite3.IntegrityError):

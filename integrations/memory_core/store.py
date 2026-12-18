@@ -84,49 +84,50 @@ class MemoryStore:
                     f"database memory schema {current} is newer than supported {SCHEMA_VERSION}"
                 )
             if current < 1:
-                conn.executescript("""
-                    CREATE TABLE memory_projects (
+                statements = (
+                    """CREATE TABLE memory_projects (
                         project_id TEXT PRIMARY KEY,
                         name TEXT NOT NULL,
                         repository_uri TEXT,
                         created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
                         updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
-                    );
-                    CREATE TABLE memory_tasks (
+                    )""",
+                    """CREATE TABLE memory_tasks (
                         task_id TEXT PRIMARY KEY,
                         project_id TEXT NOT NULL,
                         created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
                         FOREIGN KEY(project_id) REFERENCES memory_projects(project_id)
-                    );
-                    CREATE INDEX idx_memory_tasks_project ON memory_tasks(project_id);
-                    CREATE TABLE memory_agents (
+                    )""",
+                    "CREATE INDEX idx_memory_tasks_project ON memory_tasks(project_id)",
+                    """CREATE TABLE memory_agents (
                         agent_id TEXT PRIMARY KEY,
                         name TEXT NOT NULL,
                         role TEXT,
                         created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
-                    );
-                    CREATE TABLE memory_runs (
+                    )""",
+                    """CREATE TABLE memory_runs (
                         run_id TEXT PRIMARY KEY,
                         task_id TEXT NOT NULL,
                         agent_id TEXT,
                         started_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
                         FOREIGN KEY(task_id) REFERENCES memory_tasks(task_id),
                         FOREIGN KEY(agent_id) REFERENCES memory_agents(agent_id)
-                    );
-                    CREATE INDEX idx_memory_runs_task ON memory_runs(task_id);
-                    CREATE TABLE memory_id_map (
+                    )""",
+                    "CREATE INDEX idx_memory_runs_task ON memory_runs(task_id)",
+                    """CREATE TABLE memory_id_map (
                         mapping_id INTEGER PRIMARY KEY AUTOINCREMENT,
                         entity_type TEXT NOT NULL CHECK(entity_type IN ('project','task','agent','run')),
                         source_system TEXT NOT NULL,
                         legacy_id TEXT NOT NULL,
                         canonical_id TEXT NOT NULL,
                         created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
-                        UNIQUE(entity_type, source_system, legacy_id),
-                        UNIQUE(entity_type, canonical_id)
-                    );
-                    CREATE INDEX idx_memory_id_map_canonical
-                        ON memory_id_map(entity_type, canonical_id);
-                """)
+                        UNIQUE(entity_type, source_system, legacy_id)
+                    )""",
+                    """CREATE INDEX idx_memory_id_map_canonical
+                        ON memory_id_map(entity_type, canonical_id)"""
+                )
+                for statement in statements:
+                    conn.execute(statement)
                 conn.execute(
                     "INSERT INTO memory_schema_migrations(version) VALUES (1)"
                 )
@@ -201,13 +202,6 @@ class MemoryStore:
                 if by_legacy["canonical_id"] != canonical_id:
                     raise IdentityConflict("legacy ID is already mapped to another canonical ID")
                 return canonical_id
-            by_canonical = conn.execute(
-                """SELECT source_system, legacy_id FROM memory_id_map
-                   WHERE entity_type=? AND canonical_id=?""",
-                (entity_type, canonical_id),
-            ).fetchone()
-            if by_canonical:
-                raise IdentityConflict("canonical ID is already mapped from another legacy ID")
             conn.execute(
                 """INSERT INTO memory_id_map
                    (entity_type,source_system,legacy_id,canonical_id)
