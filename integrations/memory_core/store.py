@@ -70,6 +70,8 @@ class MemoryStore:
                 raise MemoryStoreError(
                     "database is not the canonical Task Store: required tasks table is missing"
                 )
+            # Serialize concurrent first-start migrations and keep DDL + version row atomic.
+            conn.execute("BEGIN IMMEDIATE")
             conn.execute("""
                 CREATE TABLE IF NOT EXISTS memory_schema_migrations (
                     version INTEGER PRIMARY KEY,
