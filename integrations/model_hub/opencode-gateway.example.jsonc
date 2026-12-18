@@ -1,8 +1,8 @@
 {
   "$schema": "https://opencode.ai/config.json",
   // Провайдер UAT Model Hub — OpenAI-compatible gateway поверх единого каталога.
-  // Gateway отдаёт ВСЕ модели единого каталога через GET /v1/models (46 = 11
-  // OpenCode free + 32 Beget chat + 3 AnyModel). Блок `models` ниже — лишь
+  // Gateway отдаёт ВСЕ модели единого каталога через GET /v1/models (35 = 32
+  // Beget chat + 3 AnyModel). Блок `models` ниже — лишь
   // декларация видимости в OpenCode; он дублирует каноничный source-of-truth
   // `registry/catalog-seed.json`. Наличие модели здесь НЕ означает доступность
   // или разрешение на inference: gateway и provider_policy отсекают всё, что не
@@ -16,17 +16,6 @@
         "apiKey": "{env:UAT_MODEL_HUB_TOKEN}"
       },
       "models": {
-        "opencode/big-pickle": { "name": "UAT Hub · opencode/big-pickle" },
-        "opencode/deepseek-v4.1-flash-free": { "name": "UAT Hub · opencode/deepseek-v4.1-flash-free" },
-        "opencode/flint-v1.1-free": { "name": "UAT Hub · opencode/flint-v1.1-free" },
-        "opencode/hy4-flash-free": { "name": "UAT Hub · opencode/hy4-flash-free" },
-        "opencode/iceman-free": { "name": "UAT Hub · opencode/iceman-free" },
-        "opencode/mimo-v2.6-flash-free": { "name": "UAT Hub · opencode/mimo-v2.6-flash-free" },
-        "opencode/muse-ember-1.1-free": { "name": "UAT Hub · opencode/muse-ember-1.1-free" },
-        "opencode/nemotron-3.5-lightning-free": { "name": "UAT Hub · opencode/nemotron-3.5-lightning-free" },
-        "opencode/nemotron-3.5-super-vl-free": { "name": "UAT Hub · opencode/nemotron-3.5-super-vl-free" },
-        "opencode/subq-savant-1.4-free": { "name": "UAT Hub · opencode/subq-savant-1.4-free" },
-        "opencode/tidepool-alpha-free": { "name": "UAT Hub · opencode/tidepool-alpha-free" },
 
         "beget/claude-fable-5.1": { "name": "UAT Hub · beget/claude-fable-5.1" },
         "beget/claude-haiku-5.5": { "name": "UAT Hub · beget/claude-haiku-5.5" },
