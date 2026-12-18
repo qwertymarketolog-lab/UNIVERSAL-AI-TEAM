@@ -121,9 +121,11 @@ class WorkerStore:
             """, (worker_id, status, task_id, now))
             if task_id:
                 conn.execute("""
-                    UPDATE worker_leases SET lease_expires_at=?,updated_at=?
+                    cursor = conn.execute("""                UPDATE worker_leases SET lease_expires_at=?,updated_at=?
                     WHERE task_id=? AND worker_id=?
                 """, (iso(utcnow() + timedelta(seconds=lease_seconds)), now, task_id, worker_id))
+                if cursor.rowcount != 1:
+                    raise RuntimeError("worker lease was lost during heartbeat")
 
     def claim(self, worker_id: str, lease_seconds: int, max_attempts: int) -> dict[str, Any] | None:
         now_dt = utcnow()
@@ -225,6 +227,29 @@ class OpenCodeRunner:
             raise ValueError("invalid OpenCode agent ID")
         self.model, self.agent, self.timeout = model, agent, timeout
 
+    @staticmethod
+    def _stop_process(process: subprocess.Popen[str]) -> None:
+        if process.poll() is not None:
+            return
+        try:
+            if os.name == "posix":
+                os.killpg(process.pid, signal.SIGTERM)
+            else:
+                process.terminate()
+        except ProcessLookupError:
+            return
+        try:
+            process.communicate(timeout=5)
+        except subprocess.TimeoutExpired:
+            try:
+                if os.name == "posix":
+                    os.killpg(process.pid, signal.SIGKILL)
+                else:
+                    process.kill()
+            except ProcessLookupError:
+                pass
+            process.communicate()
+
     def run(self, task: dict[str, Any], workspace: Path, heartbeat: Any, cancelled: Any) -> str:
         prompt = (
             "Выполни задачу в этом Git worktree автономно и доведи её до проверяемого "
@@ -256,22 +281,16 @@ class OpenCodeRunner:
             except TaskCancelled:
                 self.store.finish(task["task_id"], self.worker_id, "CANCELLED")
             except subprocess.TimeoutExpired:
-                heartbeat()
+                try:
+                    heartbeat()
+                except Exception:
+                    self._stop_process(process)
+                    raise
                 if cancelled():
-                    process.terminate()
-                    try:
-                        process.communicate(timeout=5)
-                    except subprocess.TimeoutExpired:
-                        process.kill()
-                        process.communicate()
+                    self._stop_process(process)
                     raise TaskCancelled("owner requested cancellation")
                 if time.monotonic() >= deadline:
-                    process.terminate()
-                    try:
-                        process.communicate(timeout=5)
-                    except subprocess.TimeoutExpired:
-                        process.kill()
-                        process.communicate()
+                    self._stop_process(process)
                     raise subprocess.TimeoutExpired(command, self.timeout)
         output = (stdout or "").strip()
         if process.returncode != 0:
