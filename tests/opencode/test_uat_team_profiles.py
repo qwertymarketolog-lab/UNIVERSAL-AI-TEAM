@@ -92,7 +92,7 @@ class UATTeamProfileTests(unittest.TestCase):
             self.assertTrue(all(k.startswith(f"uat-{slug}-") for k in allowed))
             self.assertEqual(agents[f"uat-{slug}-coder"]["permission"]["task"], "deny")
 
-    def test_paid_agents_fail_closed_until_shared_root_task_id_is_verified(self):
+    def test_paid_agents_require_root_identity_and_plugin_resolves_parent_chain(self):
         agents = build_agents(load_profiles(self.path))
         for name, agent in agents.items():
             if agent["model"].startswith("uatmodelhub/"):
