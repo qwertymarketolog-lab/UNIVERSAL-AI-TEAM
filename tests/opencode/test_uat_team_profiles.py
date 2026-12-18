@@ -31,6 +31,17 @@ class UATTeamProfileTests(unittest.TestCase):
     def tearDown(self):
         self.temp.cleanup()
 
+    def test_beget_is_explicit_model_hub_route_not_default_dispatcher_fallback(self):
+        routing = json.loads((Path(__file__).resolve().parents[2] / "config/model-routing.json").read_text(encoding="utf-8"))
+        self.assertEqual(routing["default_provider_preference"], ["opencode"])
+        policy = routing["provider_policy"]
+        self.assertEqual(policy["scope"], "opencode_dispatcher_free_only")
+        self.assertEqual(policy["beget_execution_path"], "model_hub_only")
+        self.assertTrue(policy["beget_paid_requires_explicit_approval"])
+        self.assertFalse(policy["beget_automatic_paid_fallback"])
+        self.assertFalse(routing["paid_models_enabled"])
+        self.assertFalse(routing["automatic_paid_fallback"])
+
     def test_six_primary_and_42_specialists(self):
         agents = build_agents(load_profiles(self.path))
         self.assertEqual(len(agents), 48)
