@@ -16,6 +16,9 @@
 | [PRODUCT_VISION.md](PRODUCT_VISION.md) | What the universal system is being built to do |
 | [prompts/UNIVERSAL_AGENT_INSTRUCTIONS.md](prompts/UNIVERSAL_AGENT_INSTRUCTIONS.md) | Common instructions for every connected AI bot |
 | [architecture/SYSTEM_ARCHITECTURE.md](architecture/SYSTEM_ARCHITECTURE.md) | System layers, data flow and security boundaries |
+| [architecture/CONTINUOUS_DIGITAL_COMPANY.md](architecture/CONTINUOUS_DIGITAL_COMPANY.md) | Persistent daily operating loop, organizational state and outcome economics |
+| [tasks/TASK-008-CONTINUOUS-DIGITAL-COMPANY.md](tasks/TASK-008-CONTINUOUS-DIGITAL-COMPANY.md) | Implementation task for continuous organizational operation |
+| [docs/DIGITAL_COMPANY_SOURCE_REVIEW.md](docs/DIGITAL_COMPANY_SOURCE_REVIEW.md) | Source review and adoption boundaries for Digital Company research |
 | [integrations/](integrations/) | Onboarding contract and profiles for each AI runtime |
 | [integrations/opencode/](integrations/opencode/) | OpenCode 1.19.6 source findings, safe config examples and primary/subagent test protocol |
 | [registry/INTEGRATIONS.md](registry/INTEGRATIONS.md) | Status of connected runtimes and bots |

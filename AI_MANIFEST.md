@@ -33,7 +33,8 @@ Before work, every agent must:
 4. Read applicable model/agent instructions and accepted ADRs.
 5. Read the active task, scope, permissions and acceptance criteria.
 6. Verify current branch, commit, working-tree state and target paths before writes.
-7. State missing context explicitly; never invent it.
+7. Restore the latest durable organizational checkpoint, active commitments, deadlines, blockers and next actions using canonical sources; chat history is not the system of record.
+8. State missing context explicitly; never invent it.
 
 For a new task without a task record, create or propose one before implementation. For emergencies, perform safe read-only triage until containment actions are authorized.
 
@@ -115,6 +116,9 @@ Telegram is a conversational control plane, not an unrestricted remote shell. Mu
 
 ## Completion contract
 A task is DONE only when acceptance criteria are met, required checks ran against the intended commit/environment, QA evidence is independently assessed, diff/commit/PR/artifact references are recorded, limitations are disclosed, and relevant registries/ADRs are updated. Otherwise report BLOCKED, HOLD or INCONCLUSIVE.
+
+## Continuous organizational operation
+The target daily cycle is Wake → Recall → Orient → Plan → Execute → Verify → Learn → Checkpoint. This is an organizational continuity pattern, not a claim of AI consciousness. See architecture/CONTINUOUS_DIGITAL_COMPANY.md and TASK-008. Until scheduler, durable state and restart-recovery checks pass, this remains documented target architecture, not deployed automation.
 
 ## Current maturity
 This repository contains governance and dated inventory snapshots. It does not yet prove a persistent orchestrator, Telegram control plane, automatic registry sync, remote computer executor or service supervisor is deployed. Never represent planned features as operational. Track work in tasks/ROADMAP.md.
