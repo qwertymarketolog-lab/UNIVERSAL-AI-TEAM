@@ -76,6 +76,12 @@ def paid_runtime(model_id, *, active=True, price_known=True, balance=True):
     }
 
 
+def enabled_beget_profiles():
+    profiles = copy.deepcopy(PROFILES)
+    profiles[BEGET_PROFILE]["paid_models_enabled"] = True
+    return profiles
+
+
 class ProfileResolutionTests(unittest.TestCase):
     def test_commands_resolve_to_canonical_profiles(self):
         self.assertEqual(resolve_profile("/uat-free"), FREE_PROFILE)
@@ -184,6 +190,19 @@ class BegetNoAutoSwitchToFreeTests(unittest.TestCase):
                 self.assertIn("beget/", str(item["model_id"]))
 
 
+class PaidProfileDisabledTests(unittest.TestCase):
+    def test_beget_paid_is_disabled_until_catalog_and_budget_checks_finish(self):
+        self.assertFalse(PROFILES[BEGET_PROFILE]["paid_models_enabled"])
+        decision = evaluate_role_model(
+            BEGET_PROFILE, "lead", "beget/gpt-6.2-sol", profiles=PROFILES,
+            routing_config=ROUTING_CONFIG,
+            runtime=paid_runtime("beget/gpt-6.2-sol"),
+            authorize_paid=True,
+        )
+        self.assertFalse(decision["allowed"])
+        self.assertEqual(decision["reason"], "denied_paid_models_disabled")
+
+
 class AuditorAlwaysFreeTests(unittest.TestCase):
     def test_auditor_free_in_both_profiles(self):
         self.assertEqual(PROFILES[FREE_PROFILE]["auditor"], FREE_AUDITOR)
@@ -207,7 +226,7 @@ class AuditorAlwaysFreeTests(unittest.TestCase):
 class PaidRequiresApprovalTests(unittest.TestCase):
     def test_beget_paid_without_approval_denied(self):
         decision = evaluate_role_model(
-            BEGET_PROFILE, "lead", "beget/gpt-6.2-sol", profiles=PROFILES,
+            BEGET_PROFILE, "lead", "beget/gpt-6.2-sol", profiles=enabled_beget_profiles(),
             routing_config=ROUTING_CONFIG,
             runtime=paid_runtime("beget/gpt-6.2-sol"),
             authorize_paid=False,
@@ -217,7 +236,7 @@ class PaidRequiresApprovalTests(unittest.TestCase):
 
     def test_beget_paid_with_approval_and_verified_runtime_allowed(self):
         decision = evaluate_role_model(
-            BEGET_PROFILE, "lead", "beget/gpt-6.2-sol", profiles=PROFILES,
+            BEGET_PROFILE, "lead", "beget/gpt-6.2-sol", profiles=enabled_beget_profiles(),
             routing_config=ROUTING_CONFIG,
             runtime=paid_runtime("beget/gpt-6.2-sol"),
             authorize_paid=True,
@@ -230,7 +249,7 @@ class PaidRequiresApprovalTests(unittest.TestCase):
 class UnknownPriceDeniesTests(unittest.TestCase):
     def test_beget_unknown_price_denied(self):
         decision = evaluate_role_model(
-            BEGET_PROFILE, "lead", "beget/gpt-6.2-sol", profiles=PROFILES,
+            BEGET_PROFILE, "lead", "beget/gpt-6.2-sol", profiles=enabled_beget_profiles(),
             routing_config=ROUTING_CONFIG,
             runtime=paid_runtime("beget/gpt-6.2-sol", price_known=False),
             authorize_paid=True,
@@ -240,7 +259,7 @@ class UnknownPriceDeniesTests(unittest.TestCase):
 
     def test_beget_insufficient_balance_denied(self):
         decision = evaluate_role_model(
-            BEGET_PROFILE, "lead", "beget/gpt-6.2-sol", profiles=PROFILES,
+            BEGET_PROFILE, "lead", "beget/gpt-6.2-sol", profiles=enabled_beget_profiles(),
             routing_config=ROUTING_CONFIG,
             runtime=paid_runtime("beget/gpt-6.2-sol", balance=False),
             authorize_paid=True,
@@ -250,7 +269,7 @@ class UnknownPriceDeniesTests(unittest.TestCase):
 
     def test_beget_unknown_runtime_denied(self):
         decision = evaluate_role_model(
-            BEGET_PROFILE, "lead", "beget/gpt-6.2-sol", profiles=PROFILES,
+            BEGET_PROFILE, "lead", "beget/gpt-6.2-sol", profiles=enabled_beget_profiles(),
             routing_config=ROUTING_CONFIG, runtime={}, authorize_paid=True,
         )
         self.assertFalse(decision["allowed"])
