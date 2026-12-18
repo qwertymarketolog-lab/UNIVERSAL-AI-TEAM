@@ -30,6 +30,8 @@ The current worker is therefore an opt-in local execution prototype, not a produ
 
 ## Environment
 
+Start from the secret-free template `integrations/task-worker/worker.env.example`; replace every placeholder locally and keep the real file outside Git with mode 0600.
+
 Required:
 - TASK_DB_PATH — same SQLite database used by Telegram task intake.
 - UAT_WORKER_ALLOWED_ROOTS — absolute directories separated by the platform path separator. Each task worktree must be inside one of them.
@@ -89,7 +91,14 @@ Do not enable execution by weakening this check.
 
 ## OpenCode unattended profile
 
-Review and merge the snippet in integrations/opencode/autonomous-worker-agent.jsonc.example into the user's OpenCode configuration. The default agent ID is uat-autonomous-lead. It is a template, not an installed configuration. It grants project file editing and a deliberately small exact-command build/test allowlist, while denying other shell commands, external directories, secrets, installs, system operations and Git publication.
+Use the safe installer to preview and then merge the dedicated profiles without overwriting existing agents:
+
+```bash
+python3 scripts/apply-opencode-autonomous-worker-profile.py
+python3 scripts/apply-opencode-autonomous-worker-profile.py --apply
+```
+
+The first command is dry-run; the second creates a timestamped backup and atomically adds only the new agent IDs. Then review the profile source in integrations/opencode/autonomous-worker-agent.jsonc.example. The default agent ID is uat-autonomous-lead. It is a template, not an installed configuration. It grants project file editing and a deliberately small exact-command build/test allowlist, while denying other shell commands, external directories, secrets, installs, system operations and Git publication.
 
 The profile is intentionally separate from the user's current agents. The worker must not be enabled until the owner confirms the exact project worktree roots and verifies the profile against the installed OpenCode version.
 
