@@ -27,7 +27,9 @@ Allowed task budgets are 30, 60, 90, and 120 RUB. Select the current limit befor
 export UAT_TASK_BUDGET_RUB=60
 ```
 
-The current budget plugin tags requests with the OpenCode `event.sessionID`. It has not been proven that child-agent calls share the root task ID. Consequently these profiles are declarations/configuration only for paid routes. The Model Hub paid execution switch must remain false, and no paid inference is authorized by this feature. A paid agent must stop with HOLD if root task identity, price, availability, or budget admission is uncertain.
+The budget plugin now resolves each request's OpenCode session ancestry through `ctx.session.get()` and uses the top-level session ID as the shared budget-ledger key. Child and nested-child sessions therefore resolve to the same root session ID. If a lookup fails, a cycle is found, or ancestry exceeds the depth limit, the plugin removes `x-uat-task-id`; the paid gateway then rejects the request because `metadata.task_id` is missing. It must never fall back to the child session ID.
+
+This is a code-level implementation with static regression coverage, not yet a live runtime proof on the owner's OpenCode 2.6.4 installation. The Model Hub paid execution switch must remain false until the plugin is installed, child/nested-child behavior is verified with a local non-billed test provider or equivalent gateway fixture, and shared budget accounting is independently demonstrated. No paid inference is authorized by this feature.
 
 Fallback is not a second paid route. The existing gateway may use only its configured allowlisted OpenCode free fallback when enabled; no paid model retry is permitted.
 
