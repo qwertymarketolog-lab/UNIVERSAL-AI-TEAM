@@ -12,7 +12,14 @@ on:
       - "integrations/model_hub/opencode_fallback.py"
       - "integrations/opencode/plugins/uat-budget-context.ts"
       - "scripts/install-opencode-budget-plugin.py"
+      - "scripts/install_uat_team_profiles.py"
+      - "config/model-routing.json"
+      - "tests/opencode/test_uat_team_profiles.py"
+      - "integrations/opencode/SIX_UAT_TEAMS.md"
       - "scripts/apply-opencode-budget-fallback-agent.py"
+      - "scripts/install_uat_team_profiles.py"
+      - "config/model-routing.json"
+      - "tests/opencode/test_uat_team_profiles.py"
       - "tests/opencode/test_budget_fallback_installer.py"
       - "tests/opencode/test_model_hub_budget.py"
       - "tests/opencode/test_model_hub_gateway_budget.py"
@@ -41,7 +48,9 @@ jobs:
         with:
           python-version: "3.12"
       - name: Compile budget gateway
-        run: python -m py_compile integrations/model_hub/budget.py integrations/model_hub/gateway.py integrations/model_hub/server.py integrations/model_hub/transport.py integrations/model_hub/opencode_fallback.py scripts/apply-opencode-budget-fallback-agent.py scripts/install-opencode-budget-plugin.py
+        run: python -m py_compile integrations/model_hub/budget.py integrations/model_hub/gateway.py integrations/model_hub/server.py integrations/model_hub/transport.py integrations/model_hub/opencode_fallback.py scripts/apply-opencode-budget-fallback-agent.py scripts/install-opencode-budget-plugin.py scripts/install_uat_team_profiles.py
+      - name: Run UAT team profile tests
+        run: python -m unittest discover -s tests/opencode -p 'test_uat_team_profiles.py' -v
       - name: Run Model Hub tests
         run: python -m unittest discover -s tests/opencode -p 'test_model_hub*.py' -v
       - name: Run budget fallback installer tests
