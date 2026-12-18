@@ -10,6 +10,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
 import signal
 import sqlite3
 import subprocess
@@ -23,6 +24,17 @@ from typing import Any
 DEFAULT_DB = "/root/.local/state/universal-ai-team/tasks.sqlite3"
 DEFAULT_MODEL = "opencode/deepseek-v4.1-flash-free"
 TERMINAL = {"DONE", "FAILED", "BLOCKED", "HOLD", "CANCELLED"}
+
+
+def redact(text: str) -> str:
+    """Remove common credential forms before task results/errors are persisted."""
+    value = re.sub(
+        r"(?i)(api[_-]?key|access[_-]?token|refresh[_-]?token|secret|password|authorization)\s*[:=]\s*([^\s,;]+)",
+        r"\1=[REDACTED]", text,
+    )
+    value = re.sub(r"(?i)\bBearer\s+[A-Za-z0-9._~+/-]+=*", "Bearer [REDACTED]", value)
+    value = re.sub(r"\b(?:ghp_|github_pat_|sk-)[A-Za-z0-9_]{12,}\b", "[REDACTED_TOKEN]", value)
+    return value
 
 
 def utcnow() -> datetime:
@@ -173,10 +185,13 @@ class WorkerStore:
             ).fetchone()
             if lease is None or lease["worker_id"] != worker_id:
                 raise RuntimeError("worker lease was lost; refusing to finalize task")
-            conn.execute("""
+            cursor = conn.execute("""
                 UPDATE tasks SET status=?,response=?,error=?,updated_at=?
                 WHERE task_id=? AND status IN ('RUNNING','CANCEL_REQUESTED')
-            """, (status, response, error, now, task_id))
+            """, (status, redact(response) if response else None,
+                  redact(error) if error else None, now, task_id))
+            if cursor.rowcount != 1:
+                raise RuntimeError("task state changed before finalization")
             conn.execute("DELETE FROM worker_leases WHERE task_id=?", (task_id,))
 
     def retry_or_hold(self, task_id: str, worker_id: str, max_attempts: int, error: str) -> None:
@@ -260,11 +275,11 @@ class OpenCodeRunner:
                     raise subprocess.TimeoutExpired(command, self.timeout)
         output = (stdout or "").strip()
         if process.returncode != 0:
-            detail = (stderr or output or "OpenCode exited unsuccessfully").strip()
+            detail = redact((stderr or output or "OpenCode exited unsuccessfully").strip())
             raise RuntimeError(f"OpenCode exit={process.returncode}: {detail[:1200]}")
         if not output:
             raise RuntimeError("OpenCode returned an empty result")
-        return output[-12000:]
+        return redact(output[-12000:])
 
 
 class Worker:
@@ -314,7 +329,7 @@ class Worker:
             except Exception as exc:
                 self.store.retry_or_hold(
                     task["task_id"], self.worker_id, self.max_attempts,
-                    f"{type(exc).__name__}: {exc}",
+                    redact(f"{type(exc).__name__}: {exc}"),
                 )
             finally:
                 self.store.heartbeat(self.worker_id, "IDLE")
