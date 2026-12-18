@@ -6,6 +6,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "integrations"))
+sys.path.insert(0, str(ROOT / "integrations" / "opencode"))
 
 from model_hub.budget import (
     BudgetError, BudgetExceeded, TaskBudgetLedger, estimate_request_cost,
