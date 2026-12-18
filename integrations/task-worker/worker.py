@@ -348,8 +348,8 @@ class OpenCodeRunner:
     def __init__(self, model: str, agent: str, timeout: int):
         if not model.startswith("opencode/") or not model.endswith("-free"):
             raise ValueError("worker accepts only an explicit OpenCode FREE model ID")
-        if not agent or any(ch.isspace() for ch in agent):
-            raise ValueError("invalid OpenCode agent ID")
+        if agent != "uat-autonomous-lead":
+            raise ValueError("worker may invoke only the reviewed uat-autonomous-lead profile")
         self.model, self.agent, self.timeout = model, agent, timeout
 
     @staticmethod
