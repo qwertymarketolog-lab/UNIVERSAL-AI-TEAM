@@ -40,7 +40,8 @@ fallback.
 - The Telegram service itself remains intake-only: `executor=None` and
   `UATTaskService.create_task()` records `QUEUED`. A separate optional local
   worker is implemented under `integrations/task-worker/`; it is not installed
-  or enabled by this bot.
+  or enabled by this bot. It requires a verified per-project `worker_access`
+  grant and refuses current unverified registry records.
 - Registry projects are currently unverified/fail-closed. Existing registry
   records are `registered_unverified` and do not authorize runtime access.
   `HostAdapterPolicy` keeps authorization fail-closed: regular non-`.json`
