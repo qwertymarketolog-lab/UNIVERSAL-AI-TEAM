@@ -44,6 +44,49 @@ Optional:
 - UAT_WORKER_LEASE_SECONDS — default 90, range 30–3600.
 - UAT_WORKER_MAX_ATTEMPTS — default 2, range 1–5.
 
+## Per-project standing authorization
+
+The worker reads UAT_WORKER_REGISTRY_DIR and refuses execution unless exactly
+one registry record matches the task's source worktree and all of these are true:
+
+- project status is active_verified;
+- verification.status is verified;
+- the matching local.worktrees[] entry has state: verified;
+- access.execution_enabled remains false (the Host Adapter stays read-only);
+- worker_access.enabled is true;
+- worker_access pins the exact task-worktree root, source branch and FREE model;
+- allowed_paths is exactly ["**"] or ["*"] because this profile grants
+  whole-worktree editing; narrower path enforcement is not implemented yet;
+- all deny flags below are explicitly false.
+
+Example of the optional worker_access block (do not copy it into a real
+project record until the owner has verified that project's path and branch):
+
+```json
+{
+  "worker_access": {
+    "enabled": true,
+    "worktree_root": "/srv/uat-task-worktrees",
+    "allowed_branches": ["work/verified-project-branch"],
+    "allowed_paths": ["**"],
+    "allowed_models": ["opencode/deepseek-v4.1-flash-free"],
+    "allow_network": false,
+    "allow_install": false,
+    "allow_system": false,
+    "allow_git_publish": false,
+    "allow_commit": false,
+    "allow_paid_fallback": false,
+    "allow_secret_access": false,
+    "allow_shell_unlisted": false,
+    "allow_external_directories": false
+  }
+}
+```
+
+The existing rusturisto and bonusfera registry records are unverified and
+have no worker_access block. They are intentionally rejected by the worker.
+Do not enable execution by weakening this check.
+
 ## OpenCode unattended profile
 
 Review and merge the snippet in integrations/opencode/autonomous-worker-agent.jsonc.example into the user's OpenCode configuration. The default agent ID is uat-autonomous-lead. It is a template, not an installed configuration. It grants project file editing and a deliberately small exact-command build/test allowlist, while denying other shell commands, external directories, secrets, installs, system operations and Git publication.
