@@ -14,7 +14,7 @@ sys.path.insert(0, str(BOT))
 sys.path.insert(0, str(WORKER))
 
 from task_store import TaskStore
-from worker import OpenCodeRunner, Worker, WorkerStore, prepare_task_worktree, redact, validate_workspace
+from worker import DEFAULT_MODEL, OpenCodeRunner, Worker, WorkerStore, authorize_project_for_worker, prepare_task_worktree, redact, validate_workspace
 
 
 class WorkerTests(unittest.TestCase):
@@ -156,6 +156,24 @@ class WorkerTests(unittest.TestCase):
             self.assertEqual(profile[role]["permission"]["edit"], "deny")
             self.assertEqual(profile[role]["permission"]["write"], "deny")
 
+
+    def test_unverified_project_registry_denies_worker_execution(self):
+        project = self.root / "project"
+        self.init_repo(project, "work/test")
+        worktrees = self.root / "worktrees"
+        worktrees.mkdir()
+        registry = self.root / "registry"
+        registry.mkdir()
+        record = {
+            "project_id": "test-project",
+            "status": "registered_unverified",
+            "verification": {"status": "unverified"},
+            "local": {"worktrees": [{"path": str(project), "state": "reported_unverified"}]},
+        }
+        (registry / "test-project.json").write_text(json.dumps(record), encoding="utf-8")
+        with self.assertRaises(ValueError):
+            authorize_project_for_worker(str(project), registry, worktrees, DEFAULT_MODEL)
+
     def test_worker_completes_task_using_injected_runner(self):
         project = self.root / "project"
         self.init_repo(project, "worker/test")
@@ -168,9 +186,32 @@ class WorkerTests(unittest.TestCase):
 
         worktree_root = self.root / "worktrees"
         worktree_root.mkdir()
+        registry_root = self.root / "registry"
+        registry_root.mkdir()
+        registry_record = {
+            "project_id": "test-project",
+            "status": "active_verified",
+            "verification": {"status": "verified"},
+            "local": {"worktrees": [{"path": str(project), "state": "verified"}]},
+            "worker_access": {
+                "enabled": True,
+                "worktree_root": str(worktree_root),
+                "allowed_branches": ["worker/test"],
+                "allowed_paths": ["**"],
+                "allowed_models": [DEFAULT_MODEL],
+                "allow_network": False,
+                "allow_install": False,
+                "allow_system": False,
+                "allow_git_publish": False,
+                "allow_commit": False,
+            },
+        }
+        (registry_root / "test-project.json").write_text(
+            json.dumps(registry_record), encoding="utf-8"
+        )
         worker = Worker(
-            self.store, FakeRunner(), (self.root,), worktree_root, "worker-test",
-            poll_seconds=1, lease_seconds=60, max_attempts=1,
+            self.store, FakeRunner(), (self.root,), worktree_root, registry_root,
+            "worker-test", poll_seconds=1, lease_seconds=60, max_attempts=1,
         )
         worker.run(once=True)
         result = self.tasks.get(self.task_id, 123)
