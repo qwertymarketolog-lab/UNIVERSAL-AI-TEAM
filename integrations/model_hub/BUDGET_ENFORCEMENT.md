@@ -1,8 +1,11 @@
 # Per-task budget enforcement
 
-The Model Hub budget ledger is a persistent SQLite accounting primitive. It is
-not enabled for inference until the gateway is explicitly wired to it and a
-verified free-model execution adapter is configured.
+The Model Hub budget ledger is a persistent SQLite accounting component wired
+into the gateway's paid-request path. The server creates it at
+\`UAT_MODEL_HUB_BUDGET_DB\` or defaults to
+\`~/.local/state/uat-model-hub/budget.sqlite3\`. Paid inference remains disabled
+unless \`UAT_MODEL_HUB_ALLOW_PAID=true\` is explicitly set. A verified free-model
+execution adapter is still required before automatic fallback can be used.
 
 ## User limits
 
@@ -22,13 +25,18 @@ selected limit.
 - If a provider reports actual cost above the reservation, the overrun is
   recorded and all subsequent paid reservations for that task are blocked.
 - A budget limit is per task, not a calendar-period allowance.
+- Paid requests require \`metadata.task_id\`, unique \`metadata.request_id\`,
+  \`metadata.budget_rub\` (30/60/90/120), and an explicit \`max_tokens\`.
+- If a paid request reaches its budget or known exhausted quota, the gateway
+  calls the injected free fallback only when the requested free model is in its
+  configured allowlist. Without that executor, the request returns a fail-closed
+  budget error; it never silently chooses another paid model.
 
 ## Deliberate activation gate
 
-This commit does not turn on paid inference, does not alter provider policy,
-and does not claim that free fallback is live. Native OpenCode free models are
-currently catalogued as UNKNOWN/unverified and Model Hub has no verified
-execution adapter for them. The gateway must not silently pretend those models
-can run. The next integration step must wire the ledger into the paid request
-path and add a verified free fallback executor before automatic switching is
-enabled.
+This commit does not turn on paid inference and does not alter the provider
+allow-list. Native OpenCode free models are currently catalogued as
+UNKNOWN/unverified, and the production server does not yet inject a verified
+free fallback executor. Therefore the budget guard is active for any explicitly
+enabled paid gateway request, but automatic paid-to-free switching is not yet
+active in the production server.
