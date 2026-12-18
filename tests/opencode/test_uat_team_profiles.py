@@ -97,11 +97,18 @@ class UATTeamProfileTests(unittest.TestCase):
         for name, agent in agents.items():
             if agent["model"].startswith("uatmodelhub/"):
                 self.assertIn("root task identity is uncertain", agent["prompt"])
-        # The plugin currently tags sessionID, not a proven root task ID.
+        # Every child request must resolve to its top-level OpenCode session.
+        # If ancestry cannot be proven, the plugin must omit the task header so
+        # the paid gateway rejects the request instead of creating a child budget.
         plugin = Path(__file__).resolve().parents[2] / "integrations/opencode/plugins/uat-budget-context.ts"
         source = plugin.read_text(encoding="utf-8")
-        self.assertIn('set("x-uat-task-id", event.sessionID)', source)
-        self.assertNotIn("rootTaskID", source)
+        self.assertIn("resolveRootTaskID", source)
+        self.assertIn("ctx.session.get({ sessionID: current })", source)
+        self.assertIn("session.parentID", source)
+        self.assertIn('set("x-uat-task-id", rootTaskID)', source)
+        self.assertIn('delete("x-uat-task-id")', source)
+        self.assertNotIn('set("x-uat-task-id", event.sessionID)', source)
+        self.assertIn("MAX_PARENT_DEPTH", source)
 
 
 if __name__ == "__main__":
