@@ -21,7 +21,7 @@ class GatewayBudgetTests(unittest.TestCase):
         self.catalog = ModelCatalog([
             ModelEntry(
                 provider="beget", model_id="paid-test",
-                input_price=6, output_price=31, currency="RUB",
+                input_price=100, output_price=100, currency="RUB",
                 billing_unit="per_1m_tokens",
                 availability=AVAILABILITY_ACTIVE,
                 verification_status=VERIFICATION_VERIFIED,
