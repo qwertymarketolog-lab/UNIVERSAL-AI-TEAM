@@ -24,6 +24,25 @@ class BudgetEstimateTests(unittest.TestCase):
         self.assertEqual(output_tokens, 100)
         self.assertGreater(amount, 0)
 
+    def test_tool_schemas_are_included_in_input_reservation(self):
+        base = {"messages": [{"role": "user", "content": "run a tool"}], "max_tokens": 100}
+        with_tools = {
+            **base,
+            "tools": [{"type": "function", "function": {
+                "name": "large_tool",
+                "description": "x" * 5000,
+                "parameters": {"type": "object", "properties": {"value": {"type": "string"}}},
+            }}],
+        }
+        base_cost, base_tokens, _ = estimate_request_cost(
+            base, input_price_rub_per_million=100, output_price_rub_per_million=100
+        )
+        tool_cost, tool_tokens, _ = estimate_request_cost(
+            with_tools, input_price_rub_per_million=100, output_price_rub_per_million=100
+        )
+        self.assertGreater(tool_tokens, base_tokens)
+        self.assertGreater(tool_cost, base_cost)
+
     def test_unknown_or_unbounded_request_is_rejected(self):
         with self.assertRaises(BudgetError):
             estimate_request_cost({"messages": []}, input_price_rub_per_million=None,
