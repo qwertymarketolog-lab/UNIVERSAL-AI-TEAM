@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 import os
+import shlex
 import sys
 import urllib.error
 import urllib.request
@@ -48,7 +49,39 @@ def pricing_fields(value: Any, path: str = "", depth: int = 0) -> dict[str, Any]
     return found
 
 
+def load_env_file() -> None:
+    configured = (
+        os.environ.get("UAT_MODEL_HUB_ENV_FILE")
+        or os.environ.get("OPENCODE_ENV_FILE")
+        or "/root/.config/opencode/server.env"
+    )
+    try:
+        lines = open(configured, encoding="utf-8").read().splitlines()
+    except OSError:
+        return
+    for raw in lines:
+        line = raw.strip()
+        if not line or line.startswith("#"):
+            continue
+        if line.startswith("export "):
+            line = line[7:].lstrip()
+        if "=" not in line:
+            continue
+        name, value = line.split("=", 1)
+        name = name.strip()
+        if not name or not (name[0].isalpha() or name[0] == "_"):
+            continue
+        if not all(ch.isalnum() or ch == "_" for ch in name) or name in os.environ:
+            continue
+        try:
+            parts = shlex.split(value, comments=True, posix=True)
+        except ValueError:
+            continue
+        os.environ[name] = " ".join(parts)
+
+
 def main() -> int:
+    load_env_file()
     key = os.environ.get("BEGET_AI_API_KEY", "").strip()
     if not key:
         print("ERROR: BEGET_AI_API_KEY is not set (key value is never requested or printed).", file=sys.stderr)
