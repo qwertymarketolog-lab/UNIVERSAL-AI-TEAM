@@ -4,8 +4,8 @@ The Model Hub budget ledger is a persistent SQLite accounting component wired
 into the gateway's paid-request path. The server creates it at
 \`UAT_MODEL_HUB_BUDGET_DB\` or defaults to
 \`~/.local/state/uat-model-hub/budget.sqlite3\`. Paid inference remains disabled
-unless \`UAT_MODEL_HUB_ALLOW_PAID=true\` is explicitly set. A verified free-model
-execution adapter is still required before automatic fallback can be used.
+unless \`UAT_MODEL_HUB_ALLOW_PAID=true\` is explicitly set. The optional OpenCode CLI free executor is available, but it is activated only after
+installing the no-tools fallback agent and explicitly enabling its server flag.
 
 ## User limits
 
@@ -34,9 +34,40 @@ selected limit.
 
 ## Deliberate activation gate
 
-This commit does not turn on paid inference and does not alter the provider
-allow-list. Native OpenCode free models are currently catalogued as
-UNKNOWN/unverified, and the production server does not yet inject a verified
-free fallback executor. Therefore the budget guard is active for any explicitly
-enabled paid gateway request, but automatic paid-to-free switching is not yet
-active in the production server.
+Paid inference remains disabled by default and the provider allow-list is unchanged.
+Automatic fallback is opt-in: install the no-tools OpenCode agent and session
+plugin, then set `UAT_MODEL_HUB_ENABLE_OPENCODE_FREE_FALLBACK=true`. The only
+fallback model enabled by default is the previously smoke-tested
+`opencode/deepseek-v4.1-flash-free`. Set `UAT_MODEL_HUB_ALLOW_PAID=true` only
+after confirming live Beget prices and quotas. Unknown prices remain DENY.
+
+## OpenCode setup
+
+From the repository root, preview and install the two local components:
+
+```bash
+python3 scripts/apply-opencode-budget-fallback-agent.py
+python3 scripts/install-opencode-budget-plugin.py
+
+python3 scripts/apply-opencode-budget-fallback-agent.py --apply
+python3 scripts/install-opencode-budget-plugin.py --apply
+```
+
+The plugin is installed into `~/.config/opencode/plugins/`, where OpenCode
+loads global local plugins. It sends the current OpenCode session ID as the
+task ID, a unique request ID per model call, and the selected RUB budget as
+headers to the `uatmodelhub` provider. The lead model's request variant may
+supply `metadata.budget_rub`; the plugin carries that selection through the
+rest of the session. The default is 30 RUB.
+
+The server-side flags are deliberately separate:
+
+- `UAT_MODEL_HUB_ALLOW_PAID=true` enables explicitly budgeted paid calls.
+- `UAT_MODEL_HUB_ENABLE_OPENCODE_FREE_FALLBACK=true` enables the native
+  OpenCode free executor.
+- `UAT_MODEL_HUB_FREE_FALLBACK_MODELS` is an explicit comma-separated
+  allowlist; default: `opencode/deepseek-v4.1-flash-free`.
+- `UAT_MODEL_HUB_BUDGET_DB` selects the persistent SQLite ledger path.
+
+A request without valid task metadata, a supported budget, verified RUB
+per-million pricing, or bounded output tokens is denied before paid inference.
