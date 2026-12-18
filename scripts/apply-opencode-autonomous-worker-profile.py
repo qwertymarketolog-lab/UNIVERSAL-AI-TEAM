@@ -63,6 +63,8 @@ def main() -> int:
     try:
         profile = read_profile(args.profile)
         config_path = args.config.expanduser()
+        if config_path.is_symlink() or not config_path.is_file():
+            raise ValueError("OpenCode config must be an existing regular file, not a symlink")
         current = json.loads(config_path.read_text(encoding="utf-8"))
         merged = merge_config(current, profile)
         print("PROFILE VALIDATED")
