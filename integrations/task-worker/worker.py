@@ -110,6 +110,9 @@ def authorize_project_for_worker(project_dir: str, registry_dir: str | Path,
         raise ValueError("project registry verification is not active and verified")
     if worktree.get("state") != "verified":
         raise ValueError("registered source worktree is not verified")
+    access = record.get("access")
+    if not isinstance(access, dict) or access.get("execution_enabled") is not False:
+        raise ValueError("Host Adapter execution flag must remain disabled")
     grant = record.get("worker_access")
     if not isinstance(grant, dict) or grant.get("enabled") is not True:
         raise ValueError("project has no explicit worker_access grant")
@@ -128,7 +131,11 @@ def authorize_project_for_worker(project_dir: str, registry_dir: str | Path,
     # are rejected until they can be enforced in the runtime permission map.
     if grant.get("allowed_paths") not in (["**"], ["*"]):
         raise ValueError("worker currently requires an explicit whole-worktree path grant")
-    for flag in ("allow_network", "allow_install", "allow_system", "allow_git_publish", "allow_commit"):
+    for flag in (
+        "allow_network", "allow_install", "allow_system", "allow_git_publish",
+        "allow_commit", "allow_paid_fallback", "allow_secret_access",
+        "allow_shell_unlisted", "allow_external_directories",
+    ):
         if grant.get(flag) is not False:
             raise ValueError(f"worker grant must explicitly deny {flag}")
     return {"project_id": record.get("project_id"), "branch": branch}
