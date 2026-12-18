@@ -1,0 +1,320 @@
+#!/usr/bin/env python3
+"""Bounded local worker for durable Telegram tasks.
+
+The worker is opt-in. It claims QUEUED tasks from the existing Telegram SQLite
+store, uses a renewable lease to prevent duplicate execution, and invokes one
+explicit FREE OpenCode model in an allowlisted non-main Git worktree.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import signal
+import sqlite3
+import subprocess
+import sys
+import time
+import uuid
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+from typing import Any
+
+DEFAULT_DB = "/root/.local/state/universal-ai-team/tasks.sqlite3"
+DEFAULT_MODEL = "opencode/deepseek-v4.1-flash-free"
+TERMINAL = {"DONE", "FAILED", "BLOCKED", "HOLD", "CANCELLED"}
+
+
+def utcnow() -> datetime:
+    return datetime.now(timezone.utc)
+
+
+def iso(value: datetime) -> str:
+    return value.astimezone(timezone.utc).isoformat()
+
+
+def parse_roots(value: str) -> tuple[Path, ...]:
+    roots = tuple(Path(item).expanduser().resolve() for item in value.split(os.pathsep) if item)
+    if not roots:
+        raise ValueError("UAT_WORKER_ALLOWED_ROOTS must contain at least one path")
+    return roots
+
+
+def validate_workspace(project_dir: str, roots: tuple[Path, ...]) -> Path:
+    raw = Path(project_dir).expanduser()
+    if not raw.is_absolute():
+        raise ValueError("task workspace must be an absolute path")
+    root = raw.resolve(strict=True)
+    if not root.is_dir():
+        raise ValueError("task workspace is not a directory")
+    if not any(root == allowed or allowed in root.parents for allowed in roots):
+        raise ValueError("task workspace is outside UAT_WORKER_ALLOWED_ROOTS")
+    git = root / ".git"
+    if not (git.is_dir() or git.is_file()):
+        raise ValueError("task workspace is not a Git worktree")
+    branch = subprocess.run(
+        ["git", "-C", str(root), "branch", "--show-current"],
+        check=True, capture_output=True, text=True, timeout=5,
+    ).stdout.strip()
+    if not branch or branch in {"main", "master"}:
+        raise ValueError("worker refuses detached, main, or master worktrees")
+    return root
+
+
+class WorkerStore:
+    """Atomic SQLite task claims and renewable leases over the existing task DB."""
+
+    def __init__(self, path: str | Path):
+        self.path = Path(path).expanduser()
+        if not self.path.is_file():
+            raise FileNotFoundError("task database does not exist; start Telegram task intake first")
+        self._initialize()
+
+    def connect(self) -> sqlite3.Connection:
+        conn = sqlite3.connect(self.path, timeout=10)
+        conn.row_factory = sqlite3.Row
+        conn.execute("PRAGMA busy_timeout = 10000")
+        return conn
+
+    def _initialize(self) -> None:
+        with self.connect() as conn:
+            conn.execute("""
+                CREATE TABLE IF NOT EXISTS worker_leases (
+                    task_id TEXT PRIMARY KEY,
+                    worker_id TEXT NOT NULL,
+                    lease_expires_at TEXT NOT NULL,
+                    attempts INTEGER NOT NULL DEFAULT 0,
+                    updated_at TEXT NOT NULL
+                )
+            """)
+            conn.execute("""
+                CREATE TABLE IF NOT EXISTS worker_heartbeats (
+                    worker_id TEXT PRIMARY KEY,
+                    status TEXT NOT NULL,
+                    current_task_id TEXT,
+                    last_heartbeat TEXT NOT NULL
+                )
+            """)
+
+    def heartbeat(self, worker_id: str, status: str, task_id: str | None = None) -> None:
+        now = iso(utcnow())
+        with self.connect() as conn:
+            conn.execute("""
+                INSERT INTO worker_heartbeats(worker_id,status,current_task_id,last_heartbeat)
+                VALUES(?,?,?,?)
+                ON CONFLICT(worker_id) DO UPDATE SET
+                    status=excluded.status,
+                    current_task_id=excluded.current_task_id,
+                    last_heartbeat=excluded.last_heartbeat
+            """, (worker_id, status, task_id, now))
+            if task_id:
+                conn.execute("""
+                    UPDATE worker_leases SET lease_expires_at=?,updated_at=?
+                    WHERE task_id=? AND worker_id=?
+                """, (iso(utcnow() + timedelta(seconds=90)), now, task_id, worker_id))
+
+    def claim(self, worker_id: str, lease_seconds: int, max_attempts: int) -> dict[str, Any] | None:
+        now_dt = utcnow()
+        now = iso(now_dt)
+        expires = iso(now_dt + timedelta(seconds=lease_seconds))
+        with self.connect() as conn:
+            conn.execute("BEGIN IMMEDIATE")
+            rows = conn.execute("""
+                SELECT t.*, l.worker_id AS lease_owner, l.lease_expires_at,
+                       COALESCE(l.attempts,0) AS attempts
+                FROM tasks t LEFT JOIN worker_leases l ON l.task_id=t.task_id
+                WHERE t.status='QUEUED'
+                   OR (t.status='RUNNING' AND l.lease_expires_at <= ?)
+                ORDER BY t.created_at ASC LIMIT 25
+            """, (now,)).fetchall()
+            for row in rows:
+                if int(row["attempts"]) >= max_attempts:
+                    conn.execute(
+                        "UPDATE tasks SET status='HOLD',error=?,updated_at=? WHERE task_id=?",
+                        ("worker retry budget exhausted", now, row["task_id"]),
+                    )
+                    continue
+                cur = conn.execute("""
+                    INSERT INTO worker_leases(task_id,worker_id,lease_expires_at,attempts,updated_at)
+                    VALUES(?,?,?,?,?)
+                    ON CONFLICT(task_id) DO UPDATE SET
+                        worker_id=excluded.worker_id,
+                        lease_expires_at=excluded.lease_expires_at,
+                        attempts=worker_leases.attempts+1,
+                        updated_at=excluded.updated_at
+                    WHERE worker_leases.lease_expires_at <= ?
+                """, (row["task_id"], worker_id, expires, int(row["attempts"])+1, now, now))
+                if cur.rowcount != 1:
+                    continue
+                conn.execute(
+                    "UPDATE tasks SET status='RUNNING',error=NULL,updated_at=? WHERE task_id=?",
+                    (now, row["task_id"]),
+                )
+                claimed = conn.execute(
+                    "SELECT * FROM tasks WHERE task_id=?", (row["task_id"],)
+                ).fetchone()
+                return dict(claimed)
+        return None
+
+    def task_status(self, task_id: str) -> str | None:
+        with self.connect() as conn:
+            row = conn.execute("SELECT status FROM tasks WHERE task_id=?", (task_id,)).fetchone()
+        return row["status"] if row else None
+
+    def finish(self, task_id: str, worker_id: str, status: str,
+               response: str | None = None, error: str | None = None) -> None:
+        if status not in TERMINAL:
+            raise ValueError("invalid terminal status")
+        now = iso(utcnow())
+        with self.connect() as conn:
+            conn.execute("BEGIN IMMEDIATE")
+            lease = conn.execute(
+                "SELECT worker_id FROM worker_leases WHERE task_id=?", (task_id,)
+            ).fetchone()
+            if lease is None or lease["worker_id"] != worker_id:
+                raise RuntimeError("worker lease was lost; refusing to finalize task")
+            conn.execute("""
+                UPDATE tasks SET status=?,response=?,error=?,updated_at=?
+                WHERE task_id=? AND status IN ('RUNNING','CANCEL_REQUESTED')
+            """, (status, response, error, now, task_id))
+            conn.execute("DELETE FROM worker_leases WHERE task_id=?", (task_id,))
+
+    def retry_or_hold(self, task_id: str, worker_id: str, max_attempts: int, error: str) -> None:
+        now = iso(utcnow())
+        with self.connect() as conn:
+            conn.execute("BEGIN IMMEDIATE")
+            lease = conn.execute(
+                "SELECT worker_id,attempts FROM worker_leases WHERE task_id=?", (task_id,)
+            ).fetchone()
+            if lease is None or lease["worker_id"] != worker_id:
+                raise RuntimeError("worker lease was lost; refusing to change task state")
+            status = "QUEUED" if int(lease["attempts"]) < max_attempts else "HOLD"
+            conn.execute(
+                "UPDATE tasks SET status=?,error=?,updated_at=? WHERE task_id=? AND status='RUNNING'",
+                (status, error[:1000], now, task_id),
+            )
+            conn.execute("DELETE FROM worker_leases WHERE task_id=?", (task_id,))
+
+
+class OpenCodeRunner:
+    """Non-interactive CLI invocation pinned to one explicitly FREE model."""
+
+    def __init__(self, model: str, agent: str, timeout: int):
+        if not model.startswith("opencode/") or not model.endswith("-free"):
+            raise ValueError("worker accepts only an explicit OpenCode FREE model ID")
+        if not agent or any(ch.isspace() for ch in agent):
+            raise ValueError("invalid OpenCode agent ID")
+        self.model, self.agent, self.timeout = model, agent, timeout
+
+    def run(self, task: dict[str, Any], workspace: Path) -> str:
+        prompt = (
+            "Выполни задачу в этом Git worktree автономно и доведи её до проверяемого "
+            "результата. Работай только внутри текущего проекта и его выделенной ветки. "
+            "Не запрашивай подтверждение для обычного чтения, редактирования файлов "
+            "проекта, тестов и сборки, если эти операции разрешены конфигурацией агента. "
+            "Не обращайся к платным моделям и не переключай провайдера. Не устанавливай "
+            "зависимости, не меняй системные настройки, не трогай секреты, не делай "
+            "commit/push/merge/deploy. При блокировке или нехватке квоты остановись "
+            "и верни точный статус. Сохрани тестовые доказательства и перечисли изменения.\\n\\n"
+            f"TASK_ID: {task['task_id']}\\n"
+            f"OWNER_REQUEST:\\n{task['prompt']}"
+        )
+        command = [
+            "opencode", "run", "--agent", self.agent, "--model", self.model,
+            "--format", "json", prompt,
+        ]
+        completed = subprocess.run(
+            command, cwd=workspace, stdin=subprocess.DEVNULL,
+            capture_output=True, text=True, timeout=self.timeout, check=False,
+        )
+        output = (completed.stdout or "").strip()
+        if completed.returncode != 0:
+            detail = (completed.stderr or output or "OpenCode exited unsuccessfully").strip()
+            raise RuntimeError(f"OpenCode exit={completed.returncode}: {detail[:1200]}")
+        if not output:
+            raise RuntimeError("OpenCode returned an empty result")
+        return output[-12000:]
+
+
+class Worker:
+    def __init__(self, store: WorkerStore, runner: OpenCodeRunner,
+                 roots: tuple[Path, ...], worker_id: str,
+                 poll_seconds: int, lease_seconds: int, max_attempts: int):
+        self.store, self.runner, self.roots = store, runner, roots
+        self.worker_id = worker_id
+        self.poll_seconds, self.lease_seconds = poll_seconds, lease_seconds
+        self.max_attempts = max_attempts
+        self.stop_requested = False
+
+    def stop(self, *_: Any) -> None:
+        self.stop_requested = True
+
+    def run(self, once: bool = False) -> None:
+        while not self.stop_requested:
+            self.store.heartbeat(self.worker_id, "IDLE")
+            task = self.store.claim(self.worker_id, self.lease_seconds, self.max_attempts)
+            if task is None:
+                if once:
+                    return
+                time.sleep(self.poll_seconds)
+                continue
+            self.store.heartbeat(self.worker_id, "RUNNING", task["task_id"])
+            try:
+                if self.store.task_status(task["task_id"]) == "CANCEL_REQUESTED":
+                    self.store.finish(task["task_id"], self.worker_id, "CANCELLED")
+                    continue
+                workspace = validate_workspace(task["project_dir"], self.roots)
+                result = self.runner.run(task, workspace)
+                self.store.finish(task["task_id"], self.worker_id, "DONE", response=result)
+            except subprocess.TimeoutExpired:
+                self.store.retry_or_hold(
+                    task["task_id"], self.worker_id, self.max_attempts,
+                    "OpenCode execution timed out",
+                )
+            except Exception as exc:
+                self.store.retry_or_hold(
+                    task["task_id"], self.worker_id, self.max_attempts,
+                    f"{type(exc).__name__}: {exc}",
+                )
+            finally:
+                self.store.heartbeat(self.worker_id, "IDLE")
+            if once:
+                return
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description="Bounded UAT local task worker")
+    parser.add_argument("--once", action="store_true", help="claim at most one task, then exit")
+    args = parser.parse_args()
+    if os.environ.get("UAT_WORKER_EXECUTION_ENABLED") != "true":
+        print("HOLD: set UAT_WORKER_EXECUTION_ENABLED=true only after reviewing the runbook")
+        return 2
+    try:
+        db = os.environ.get("TASK_DB_PATH", DEFAULT_DB)
+        roots = parse_roots(os.environ.get("UAT_WORKER_ALLOWED_ROOTS", ""))
+        worker_id = os.environ.get("UAT_WORKER_ID", f"worker-{uuid.uuid4().hex[:12]}")
+        model = os.environ.get("UAT_WORKER_MODEL", DEFAULT_MODEL)
+        agent = os.environ.get("UAT_WORKER_AGENT", "lead")
+        timeout = int(os.environ.get("UAT_WORKER_TIMEOUT_SECONDS", "1800"))
+        poll = int(os.environ.get("UAT_WORKER_POLL_SECONDS", "5"))
+        lease = int(os.environ.get("UAT_WORKER_LEASE_SECONDS", "90"))
+        retries = int(os.environ.get("UAT_WORKER_MAX_ATTEMPTS", "2"))
+        if not 30 <= lease <= 3600 or not 1 <= retries <= 5 or not 1 <= poll <= 60:
+            raise ValueError("worker timing/retry configuration is outside safe bounds")
+        if not 30 <= timeout <= 7200:
+            raise ValueError("UAT_WORKER_TIMEOUT_SECONDS must be between 30 and 7200")
+        worker = Worker(
+            WorkerStore(db), OpenCodeRunner(model, agent, timeout),
+            roots, worker_id, poll, lease, retries,
+        )
+        signal.signal(signal.SIGTERM, worker.stop)
+        signal.signal(signal.SIGINT, worker.stop)
+        worker.run(once=args.once)
+        return 0
+    except Exception as exc:
+        print(f"HOLD: {type(exc).__name__}: {exc}", file=sys.stderr)
+        return 2
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
