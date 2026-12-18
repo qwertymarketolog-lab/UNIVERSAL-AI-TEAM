@@ -1,0 +1,31 @@
+name: Model Hub Budget Guard
+
+on:
+  push:
+    branches:
+      - feat/task-013-autonomous-worker
+    paths:
+      - "integrations/model_hub/budget.py"
+      - "tests/opencode/test_model_hub_budget.py"
+      - ".github/workflows/model-hub-budget.yml"
+  pull_request:
+    paths:
+      - "integrations/model_hub/budget.py"
+      - "tests/opencode/test_model_hub_budget.py"
+      - ".github/workflows/model-hub-budget.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  budget-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Compile budget ledger
+        run: python -m py_compile integrations/model_hub/budget.py
+      - name: Run budget tests
+        run: python -m unittest tests/opencode/test_model_hub_budget.py -v
