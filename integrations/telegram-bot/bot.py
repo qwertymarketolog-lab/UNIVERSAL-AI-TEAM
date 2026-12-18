@@ -310,10 +310,9 @@ def help_text() -> str:
         "/team3, /team6, /team9, /team12 — состав команды\n"
         "/role <код> — описание роли, например /role coder\n"
         "/panel — открыть inline-панель\n"
-        "/task [текст] — поставить задачу в очередь (исполнение не запускается)\n"
+        "/task [текст] — поставить задачу в очередь для локального worker\n"
         "/tasks — история задач\n"
-        "/tasks — список задач",
-        "/worker — heartbeat и состояние локального worker",
+        "/worker — heartbeat и состояние локального worker\n"
         "/task_result <id> — сохранённый результат задачи"
     )
 
@@ -363,7 +362,7 @@ def _submit_task(message: dict[str, Any], prompt: str) -> None:
         send(chat_id, "Предпросмотр маршрута недоступен: runtime не вернул данные о моделях.")
     send(
         chat_id,
-        f"🟡 Задача {task_id} сохранена в очередь (QUEUED).\n"
+        f"🟡 Задача {task_id} сохранена в очередь (QUEUED). Worker обработает её, если включён и запущен.\n"
         "Исполнение не запускалось: одобренный исполнитель/бэкенд не настроен.",
     )
 
@@ -374,7 +373,7 @@ def team_summary(tier: str) -> str:
     for index, role_id in enumerate(TEAM_TIER_ROLE_IDS[tier], 1):
         name, purpose, _minimum = TEAM_ROLES[role_id]
         lines.append(f"{index}. {name} — {purpose}")
-    lines.extend(["", "Важно: это каталог целевых ролей. Он не подтверждает, что все агенты runtime или маршруты моделей уже настроены.", "Текущий приём задач ставит их в очередь; исполнение не запускается."])
+    lines.extend(["", "Важно: это каталог целевых ролей. Он не подтверждает, что все агенты runtime или маршруты моделей уже настроены.", "Задачи выполняются локальным worker только если он отдельно включён и запущен."])
     return "\n".join(lines)[:3500]
 
 
@@ -568,7 +567,7 @@ def handle(message: dict[str, Any]) -> None:
                 _submit_task(message, prompt)
             else:
                 PANEL_INPUT.add(chat_id)
-                send(chat_id, "Опиши задачу следующим сообщением. Задача будет сохранена в очередь; исполнение не запускается.")
+                send(chat_id, "Опиши задачу следующим сообщением. Задача сохранится в очереди; локальный worker обработает её, если включён и запущен.")
         elif command == "/worker":
             workers = TASK_STORE.list_worker_heartbeats()
             if not workers:
