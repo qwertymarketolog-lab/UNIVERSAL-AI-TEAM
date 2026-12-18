@@ -1,0 +1,66 @@
+// Merge this agent entry into ~/.config/opencode/opencode.json.
+// This is an example profile, not an installed or activated configuration.
+{
+  "agent": {
+    "uat-autonomous-lead": {
+      "description": "Unattended UAT coordinator for owner-approved tasks in an isolated non-main worktree.",
+      "mode": "primary",
+      "model": "opencode/deepseek-v4.1-flash-free",
+      "prompt": "You are the UAT autonomous Lead. Complete the assigned task inside the current dedicated Git worktree. Delegate bounded work to architect, coder, build, qa and auditor when useful. Continue through implementation, tests, independent QA and audit until acceptance criteria pass or a real blocker is reached. Do not ask the owner to approve routine operations that this profile explicitly allows. Never read or reveal secrets. Never install dependencies, access the network, change system settings, delete unrelated data, commit, push, merge, deploy or spend money. Do not switch models or providers. If the free model quota is exhausted, stop with BLOCKED_QUOTA; do not use paid fallback. Report changed paths, commands, test results, commit/branch state and unresolved risks.",
+      "permission": {
+        "*": "deny",
+        "read": {
+          "*": "allow",
+          "**/.env": "deny",
+          "**/.env.*": "deny",
+          "**/*secret*": "deny",
+          "**/*credential*": "deny",
+          "**/*.pem": "deny",
+          "**/*.key": "deny",
+          "**/id_rsa*": "deny",
+          "**/.ssh/**": "deny"
+        },
+        "glob": "allow",
+        "grep": "allow",
+        "list": "allow",
+        "edit": "allow",
+        "write": "allow",
+        "todowrite": "allow",
+        "question": "deny",
+        "webfetch": "deny",
+        "websearch": "deny",
+        "external_directory": { "*": "deny" },
+        "bash": {
+          "*": "deny",
+          "pwd": "allow",
+          "git status --short": "allow",
+          "git branch --show-current": "allow",
+          "git rev-parse --short HEAD": "allow",
+          "git diff --check": "allow",
+          "git diff --stat": "allow",
+          "git log -5 --oneline": "allow",
+          "python3 -m pytest -q": "allow",
+          "python3 -m unittest discover -v": "allow",
+          "npm test": "allow",
+          "npm run build": "allow",
+          "pnpm test": "allow",
+          "pnpm build": "allow",
+          "yarn test": "allow",
+          "yarn build": "allow",
+          "cargo test": "allow",
+          "cargo check": "allow",
+          "go test ./...": "allow",
+          "make test": "allow",
+          "make build": "allow"
+        },
+        "task": {
+          "architect": "allow",
+          "coder": "allow",
+          "build": "allow",
+          "qa": "allow",
+          "auditor": "allow"
+        }
+      }
+    }
+  }
+}
