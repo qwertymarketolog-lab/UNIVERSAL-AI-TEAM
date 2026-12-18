@@ -4,7 +4,7 @@ One JSON record per project, validated against `registry/schemas/project.schema.
 
 ## Safety contract
 
-- Records are metadata, not execution grants.
+- Base registry metadata alone does not grant runtime access. Only the optional, separately validated worker_access block is a standing grant for the local worker.
 - `access.execution_enabled` remains fixed to `false` in schema version 1.
 - Host Adapter operations remain read-only: `read`, `list`, `glob`, `grep`.
 - An optional `worker_access` block is a separate standing grant for the local OpenCode worker; it does not enable Host Adapter mutation.
