@@ -65,7 +65,7 @@ Do not install packages to run these tests. The worker uses the Python standard 
 
 1. Keep UAT_WORKER_EXECUTION_ENABLED unset and run python3 integrations/task-worker/worker.py --once; it must report HOLD and exit without claiming work.
 2. Run the unit tests above.
-3. Review the project registry, exact worktree roots and branch names.
+3. Pre-create the worktree root, include both source repositories and the worktree root in UAT_WORKER_ALLOWED_ROOTS, and review the exact paths.
 4. Review the OpenCode agent profile and verify the installed CLI's run --format json behavior.
 5. Only after those checks, enable the worker for a dedicated non-main worktree.
 6. Confirm a task's SQLite status, worker heartbeat, lease, output redaction and cancellation behavior.
