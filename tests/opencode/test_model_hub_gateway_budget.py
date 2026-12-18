@@ -6,6 +6,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "integrations"))
+sys.path.insert(0, str(ROOT / "integrations" / "opencode"))
 
 from model_hub.budget import TaskBudgetLedger
 from model_hub.catalog import AVAILABILITY_ACTIVE, VERIFICATION_VERIFIED, ModelCatalog, ModelEntry
