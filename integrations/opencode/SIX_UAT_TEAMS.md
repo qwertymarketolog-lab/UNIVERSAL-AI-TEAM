@@ -50,6 +50,18 @@ python3 scripts/install_uat_team_profiles.py --apply
 
 The installer backs up the existing config, refuses agent-name collisions, preserves existing provider/model settings, validates JSON, and writes atomically. It does not change system services or enable paid inference.
 
+## Beget catalog and routing boundary
+
+The OpenCode Dispatcher policy in `integrations/opencode/provider_policy.py` intentionally remains free-only: it admits verified-free OpenCode models and zero-priced AnyModel entries. It is not the paid Beget execution path. Paid Beget requests must go through the Model Hub gateway, which owns provider credentials, live catalog admission, explicit paid authorization, and the task budget. The default provider preference is therefore OpenCode only; selecting the BEGET profile is an explicit choice.
+
+Beget documents `GET https://api-llm.beget.com/v1/models` as the source of current model IDs and prices and warns that the catalog and prices can change. Do not treat the checked-in model roster or marketing-page prices as runtime billing evidence. To inspect the authenticated live catalog without sending an inference request or printing the API key, run:
+
+```bash
+python3 scripts/inspect-beget-catalog.py
+```
+
+The inspector reads `BEGET_AI_API_KEY` from the process environment or `/root/.config/opencode/server.env`, then prints sanitized model IDs and pricing-related metadata only. The returned schema must be reviewed before wiring a price parser. Until every selected model has an exact active catalog entry with verified RUB input/output rates, paid execution stays disabled.
+
 ## What is and is not verified
 
 - Automated tests validate all 48 agent declarations, all 42 specialist model mappings, provider namespace rewriting, FREE-only routing, free Auditor policy, budget values, delegation boundaries, and collision handling.
