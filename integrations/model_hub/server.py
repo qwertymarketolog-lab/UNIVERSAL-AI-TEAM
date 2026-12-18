@@ -141,6 +141,7 @@ class ModelHubHTTPServer:
                     return
                 try:
                     payload = self._read_body()
+                    _apply_budget_headers(payload, self.headers)
                     stream = bool(payload.get("stream")) if isinstance(payload, dict) else False
                     auth = self.headers.get("Authorization", "")
                     if stream:
@@ -199,6 +200,28 @@ class ModelHubHTTPServer:
     @property
     def base_url(self) -> str:
         return f"http://{self.host}:{self.port}"
+
+
+def _apply_budget_headers(payload: Any, headers: Any) -> None:
+    """Merge trusted OpenCode plugin headers into request budget metadata."""
+    if not isinstance(payload, dict):
+        return
+    metadata = payload.get("metadata")
+    if not isinstance(metadata, dict):
+        metadata = {}
+    task_id = headers.get("x-uat-task-id")
+    request_id = headers.get("x-uat-request-id")
+    budget_raw = headers.get("x-uat-budget-rub")
+    if isinstance(task_id, str) and task_id.strip() and len(task_id) <= 256:
+        metadata["task_id"] = task_id.strip()
+    if isinstance(request_id, str) and request_id.strip() and len(request_id) <= 256:
+        metadata["request_id"] = request_id.strip()
+    if isinstance(budget_raw, str) and budget_raw.isdigit():
+        budget = int(budget_raw)
+        if budget in {30, 60, 90, 120}:
+            metadata["budget_rub"] = budget
+    if metadata:
+        payload["metadata"] = metadata
 
 
 class _Abort(Exception):
