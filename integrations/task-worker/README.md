@@ -22,7 +22,7 @@ This is the first worker slice for TASK-013. It reuses the Telegram bot's existi
 - Host Adapter integration for write-scoped authorization.
 - End-to-end task cancellation from Telegram.
 - Verified OpenCode non-interactive permission behavior on the owner's Kali.
-- Service installation, process supervision, reboot recovery on the live host.
+- Service installation, process supervision and reboot recovery on the live host (a unit template is provided but not installed).
 - A complete task evidence bundle linking run, model, Git commit and QA.
 - End-to-end Telegram → SQLite → worker → OpenCode → Telegram execution.
 
@@ -46,7 +46,7 @@ Optional:
 
 ## OpenCode unattended profile
 
-Review and merge the snippet in integrations/opencode/autonomous-worker-agent.jsonc.example into the user's OpenCode configuration. It is a template, not an installed configuration. It grants project file editing and a deliberately small exact-command build/test allowlist, while denying other shell commands, external directories, secrets, installs, system operations and Git publication.
+Review and merge the snippet in integrations/opencode/autonomous-worker-agent.jsonc.example into the user's OpenCode configuration. The default agent ID is uat-autonomous-lead. It is a template, not an installed configuration. It grants project file editing and a deliberately small exact-command build/test allowlist, while denying other shell commands, external directories, secrets, installs, system operations and Git publication.
 
 The profile is intentionally separate from the user's current agents. The worker must not be enabled until the owner confirms the exact project worktree roots and verifies the profile against the installed OpenCode version.
 
@@ -69,6 +69,6 @@ Do not install packages to run these tests. The worker uses the Python standard 
 4. Review the OpenCode agent profile and verify the installed CLI's run --format json behavior.
 5. Only after those checks, enable the worker for a dedicated non-main worktree.
 6. Confirm a task's SQLite status, worker heartbeat, lease, output redaction and cancellation behavior.
-7. Do not install a system service, restart Telegram/OpenCode, or enable GitHub writes as part of this repository change.
+7. Review integrations/task-worker/universal-ai-team-worker.service.example, substitute host-specific paths/account values, and install it only after the owner separately approves the host change. The unit template is not installed by this repository change. Do not restart Telegram/OpenCode or enable GitHub writes.
 
 No secrets or environment files belong in Git.
