@@ -83,8 +83,14 @@ def estimate_request_cost(
     messages = payload.get("messages")
     if not isinstance(messages, list):
         raise BudgetError("messages_required_for_budget_estimate")
+    # Tool schemas and structured-output instructions are part of the billed
+    # prompt too. Include them in the conservative byte-based input bound.
+    prompt_material = {"messages": messages}
+    for key in ("tools", "tool_choice", "response_format"):
+        if key in payload:
+            prompt_material[key] = payload[key]
     try:
-        input_bytes = len(json.dumps(messages, ensure_ascii=False, separators=(",", ":")).encode("utf-8"))
+        input_bytes = len(json.dumps(prompt_material, ensure_ascii=False, separators=(",", ":")).encode("utf-8"))
     except (TypeError, ValueError):
         raise BudgetError("messages_not_serializable") from None
     input_tokens = max(1, input_bytes) + INPUT_OVERHEAD_TOKENS
