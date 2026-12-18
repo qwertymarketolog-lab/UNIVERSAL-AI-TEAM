@@ -192,6 +192,7 @@ class WorkerTests(unittest.TestCase):
             "project_id": "test-project",
             "status": "active_verified",
             "verification": {"status": "verified"},
+            "access": {"execution_enabled": False},
             "local": {"worktrees": [{"path": str(project), "state": "verified"}]},
             "worker_access": {
                 "enabled": True,
