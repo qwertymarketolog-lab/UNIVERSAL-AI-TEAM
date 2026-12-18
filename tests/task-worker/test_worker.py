@@ -13,7 +13,7 @@ sys.path.insert(0, str(BOT))
 sys.path.insert(0, str(WORKER))
 
 from task_store import TaskStore
-from worker import OpenCodeRunner, Worker, WorkerStore, redact, validate_workspace
+from worker import OpenCodeRunner, Worker, WorkerStore, prepare_task_worktree, redact, validate_workspace
 
 
 class WorkerTests(unittest.TestCase):
@@ -89,6 +89,35 @@ class WorkerTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             validate_workspace(str(project), (self.root / "other",))
 
+
+    def test_task_worktree_is_created_on_dedicated_branch_and_resumed(self):
+        project = self.root / "source"
+        project.mkdir()
+        subprocess.run(["git", "init", "-b", "main", str(project)], check=True,
+                       capture_output=True, timeout=10)
+        worktrees = self.root / "worktrees"
+        worktrees.mkdir()
+        first = prepare_task_worktree(str(project), self.task_id, (self.root,), worktrees)
+        second = prepare_task_worktree(str(project), self.task_id, (self.root,), worktrees)
+        self.assertEqual(first, second)
+        branch = subprocess.run(
+            ["git", "-C", str(first), "branch", "--show-current"],
+            check=True, capture_output=True, text=True, timeout=5,
+        ).stdout.strip()
+        self.assertEqual(branch, "uat-task/" + self.task_id)
+
+    def test_dirty_source_repository_is_not_used_for_new_task_worktree(self):
+        project = self.root / "dirty-source"
+        project.mkdir()
+        subprocess.run(["git", "init", "-b", "main", str(project)], check=True,
+                       capture_output=True, timeout=10)
+        (project / "owner-change.txt").write_text("preserve", encoding="utf-8")
+        worktrees = self.root / "worktrees"
+        worktrees.mkdir()
+        with self.assertRaises(ValueError):
+            prepare_task_worktree(str(project), self.task_id, (self.root,), worktrees)
+        self.assertEqual((project / "owner-change.txt").read_text(encoding="utf-8"), "preserve")
+
     def test_worker_completes_task_using_injected_runner(self):
         project = self.root / "project"
         project.mkdir()
@@ -101,14 +130,18 @@ class WorkerTests(unittest.TestCase):
                 self.assert_workspace = workspace
                 return "verified test result"
 
+        worktree_root = self.root / "worktrees"
+        worktree_root.mkdir()
         worker = Worker(
-            self.store, FakeRunner(), (self.root,), "worker-test",
+            self.store, FakeRunner(), (self.root,), worktree_root, "worker-test",
             poll_seconds=1, lease_seconds=60, max_attempts=1,
         )
         worker.run(once=True)
         result = self.tasks.get(self.task_id, 123)
         self.assertEqual(result["status"], "DONE")
-        self.assertEqual(result["response"], "verified test result")
+        self.assertIn("verified test result", result["response"])
+        self.assertIn("uat-task/" + self.task_id, result["response"])
+        self.assertTrue((worktree_root / self.task_id / ".git").exists())
 
 
 if __name__ == "__main__":
