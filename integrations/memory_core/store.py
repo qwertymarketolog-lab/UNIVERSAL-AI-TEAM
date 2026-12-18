@@ -13,7 +13,7 @@ from contextlib import contextmanager
 from pathlib import Path
 from typing import Iterator
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 ENTITY_TYPES = frozenset({"project", "task", "agent", "run"})
 ID_PREFIXES = {"project": "prj_", "task": "tsk_", "agent": "agt_", "run": "run_"}
 
@@ -134,6 +134,47 @@ class MemoryStore:
                     "INSERT INTO memory_schema_migrations(version) VALUES (1)"
                 )
 
+            if current < 2:
+                statements = (
+                    """CREATE TABLE memory_events (
+                        event_id TEXT PRIMARY KEY, project_id TEXT, task_id TEXT,
+                        agent_id TEXT, run_id TEXT, event_type TEXT NOT NULL,
+                        payload_json TEXT NOT NULL DEFAULT '{}',
+                        occurred_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+                        FOREIGN KEY(project_id) REFERENCES memory_projects(project_id),
+                        FOREIGN KEY(task_id) REFERENCES memory_tasks(task_id),
+                        FOREIGN KEY(agent_id) REFERENCES memory_agents(agent_id),
+                        FOREIGN KEY(run_id) REFERENCES memory_runs(run_id)
+                    )""",
+                    "CREATE INDEX idx_memory_events_project_time ON memory_events(project_id, occurred_at)",
+                    "CREATE INDEX idx_memory_events_task_time ON memory_events(task_id, occurred_at)",
+                    """CREATE TABLE memory_knowledge (
+                        knowledge_id TEXT PRIMARY KEY, project_id TEXT NOT NULL,
+                        task_id TEXT, created_by TEXT,
+                        kind TEXT NOT NULL CHECK(kind IN ('knowledge','decision','fact')),
+                        title TEXT NOT NULL, content TEXT NOT NULL,
+                        confidence REAL NOT NULL DEFAULT 1.0 CHECK(confidence >= 0.0 AND confidence <= 1.0),
+                        source TEXT, metadata_json TEXT NOT NULL DEFAULT '{}',
+                        created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+                        FOREIGN KEY(project_id) REFERENCES memory_projects(project_id),
+                        FOREIGN KEY(task_id) REFERENCES memory_tasks(task_id),
+                        FOREIGN KEY(created_by) REFERENCES memory_agents(agent_id)
+                    )""",
+                    "CREATE INDEX idx_memory_knowledge_project_kind ON memory_knowledge(project_id, kind, created_at)",
+                    "CREATE INDEX idx_memory_knowledge_task ON memory_knowledge(task_id)",
+                    """CREATE TRIGGER memory_events_no_update BEFORE UPDATE ON memory_events
+                       BEGIN SELECT RAISE(ABORT, 'memory_events is append-only'); END""",
+                    """CREATE TRIGGER memory_events_no_delete BEFORE DELETE ON memory_events
+                       BEGIN SELECT RAISE(ABORT, 'memory_events is append-only'); END""",
+                    """CREATE TRIGGER memory_knowledge_no_update BEFORE UPDATE ON memory_knowledge
+                       BEGIN SELECT RAISE(ABORT, 'memory_knowledge is append-only'); END""",
+                    """CREATE TRIGGER memory_knowledge_no_delete BEFORE DELETE ON memory_knowledge
+                       BEGIN SELECT RAISE(ABORT, 'memory_knowledge is append-only'); END"""
+                )
+                for statement in statements:
+                    conn.execute(statement)
+                conn.execute("INSERT INTO memory_schema_migrations(version) VALUES (2)")
+
     @staticmethod
     def new_id(entity_type: str) -> str:
         if entity_type not in ENTITY_TYPES:
@@ -222,6 +263,120 @@ class MemoryStore:
                 (entity_type, source_system, legacy_id),
             ).fetchone()
         return row["canonical_id"] if row else None
+
+
+    def append_event(self, event_type: str, *, project_id: str | None = None,
+                     task_id: str | None = None, agent_id: str | None = None,
+                     run_id: str | None = None, payload: dict | None = None) -> str:
+        """Append one immutable structured event."""
+        import json
+        if not isinstance(event_type, str) or not event_type.strip():
+            raise ValueError("event_type is required")
+        if payload is not None and not isinstance(payload, dict):
+            raise ValueError("payload must be a JSON object")
+        try:
+            encoded = json.dumps(payload or {}, ensure_ascii=False, sort_keys=True)
+        except (TypeError, ValueError) as exc:
+            raise ValueError("payload must be JSON serializable") from exc
+        event_id = "evt_" + uuid.uuid4().hex
+        with self._connect() as conn:
+            conn.execute(
+                """INSERT INTO memory_events
+                   (event_id,project_id,task_id,agent_id,run_id,event_type,payload_json)
+                   VALUES (?,?,?,?,?,?,?)""",
+                (event_id, project_id, task_id, agent_id, run_id, event_type.strip(), encoded),
+            )
+        return event_id
+
+    def record_knowledge(self, project_id: str, kind: str, title: str, content: str, *,
+                         task_id: str | None = None, created_by: str | None = None,
+                         confidence: float = 1.0, source: str | None = None,
+                         metadata: dict | None = None) -> str:
+        """Append knowledge, decision or fact. Corrections are new records."""
+        import json
+        if kind not in {"knowledge", "decision", "fact"}:
+            raise ValueError("kind must be knowledge, decision, or fact")
+        if not isinstance(title, str) or not title.strip():
+            raise ValueError("title is required")
+        if not isinstance(content, str) or not content.strip():
+            raise ValueError("content is required")
+        if isinstance(confidence, bool) or not isinstance(confidence, (int, float)) or not 0 <= confidence <= 1:
+            raise ValueError("confidence must be between 0 and 1")
+        if metadata is not None and not isinstance(metadata, dict):
+            raise ValueError("metadata must be a JSON object")
+        try:
+            encoded = json.dumps(metadata or {}, ensure_ascii=False, sort_keys=True)
+        except (TypeError, ValueError) as exc:
+            raise ValueError("metadata must be JSON serializable") from exc
+        knowledge_id = "knw_" + uuid.uuid4().hex
+        with self._connect() as conn:
+            conn.execute(
+                """INSERT INTO memory_knowledge
+                   (knowledge_id,project_id,task_id,created_by,kind,title,content,
+                    confidence,source,metadata_json) VALUES (?,?,?,?,?,?,?,?,?,?)""",
+                (knowledge_id, project_id, task_id, created_by, kind, title.strip(),
+                 content.strip(), float(confidence), source, encoded),
+            )
+        return knowledge_id
+
+    def search_knowledge(self, project_id: str, *, query: str | None = None,
+                         kind: str | None = None, task_id: str | None = None,
+                         limit: int = 20) -> list[dict]:
+        """Search active records within a project using bounded SQLite filtering."""
+        import json
+        if not isinstance(limit, int) or isinstance(limit, bool) or not 1 <= limit <= 200:
+            raise ValueError("limit must be between 1 and 200")
+        if kind is not None and kind not in {"knowledge", "decision", "fact"}:
+            raise ValueError("unsupported knowledge kind")
+        sql = """SELECT knowledge_id,project_id,task_id,created_by,kind,title,content,
+                        confidence,source,metadata_json,created_at
+                 FROM memory_knowledge WHERE project_id=?"""
+        args: list = [project_id]
+        if kind:
+            sql += " AND kind=?"
+            args.append(kind)
+        if task_id:
+            sql += " AND task_id=?"
+            args.append(task_id)
+        if query:
+            sql += " AND (title LIKE ? OR content LIKE ?)"
+            args.extend([f"%{query}%", f"%{query}%"])
+        sql += " ORDER BY created_at DESC, knowledge_id DESC LIMIT ?"
+        args.append(limit)
+        with self._connect() as conn:
+            rows = conn.execute(sql, args).fetchall()
+        result = []
+        for row in rows:
+            item = dict(row)
+            item["metadata"] = json.loads(item.pop("metadata_json"))
+            result.append(item)
+        return result
+
+    def list_events(self, project_id: str, *, task_id: str | None = None,
+                    event_type: str | None = None, limit: int = 100) -> list[dict]:
+        """List project events in chronological order."""
+        import json
+        if not isinstance(limit, int) or isinstance(limit, bool) or not 1 <= limit <= 500:
+            raise ValueError("limit must be between 1 and 500")
+        sql = """SELECT event_id,project_id,task_id,agent_id,run_id,event_type,
+                        payload_json,occurred_at FROM memory_events WHERE project_id=?"""
+        args: list = [project_id]
+        if task_id:
+            sql += " AND task_id=?"
+            args.append(task_id)
+        if event_type:
+            sql += " AND event_type=?"
+            args.append(event_type)
+        sql += " ORDER BY occurred_at ASC, event_id ASC LIMIT ?"
+        args.append(limit)
+        with self._connect() as conn:
+            rows = conn.execute(sql, args).fetchall()
+        result = []
+        for row in rows:
+            item = dict(row)
+            item["payload"] = json.loads(item.pop("payload_json"))
+            result.append(item)
+        return result
 
     def schema_version(self) -> int:
         with self._connect() as conn:

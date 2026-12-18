@@ -1,19 +1,19 @@
 # UAT Memory Core — implementation status
 
-## Foundation (TASK-MEMORY-001, stage 1)
+## Stage 1 — identity foundation
 
-The first runtime slice is implemented in `integrations/memory_core/`.
+Versioned identity metadata is layered onto the existing Telegram Task Store database. It does not create a replacement task database or merge Sleepytoken's independent task lifecycle store. Canonical IDs use `prj_`, `tsk_`, `agt_`, and `run_`; `memory_id_map` maps source-local aliases.
 
-- `MemoryStore` adds versioned identity metadata to an already-existing SQLite database containing the canonical Telegram Task Store `tasks` table.
-- It does not create a database, task lifecycle table, or replacement Task Store.
-- Canonical IDs are namespaced as `prj_`, `tsk_`, `agt_`, and `run_`.
-- `memory_id_map` preserves source-local identifiers with a source-system namespace and rejects conflicting mappings.
-- Existing task rows and schemas are not rewritten. Sleepytoken remains a separate source system and is not merged by this migration.
+## Stage 2 — Event & Knowledge Store
 
-## Explicit limitations
+Migration 2 adds:
+- `memory_events`: structured append-only events scoped by project, task, agent and run.
+- `memory_knowledge`: append-only knowledge, decisions and facts with confidence, provenance, metadata and optional task/agent links.
+- SQLite triggers reject UPDATE and DELETE on both journals. Corrections are new records, preserving the audit trail.
+- Scoped read methods provide bounded event history and active knowledge search.
 
-This stage provides identity and migration foundation only. Event journal, knowledge/decision records, Memory API, Context Engine, source adapters and runtime recovery are subsequent stages. The store is not yet wired into Telegram, Worker, Sleepytoken or the six OpenCode teams. No model inference or service operation is performed by this module.
+The store remains on an existing Task Store database. No separate task database, model inference, background ingestion or service operation is introduced.
 
-## Database placement
+## Limitations / next stages
 
-Pass the existing Telegram Task Store database path to `MemoryStore`. Do not point it at the Sleepytoken database or a new path. The constructor fails closed if the file or legacy `tasks` table is absent.
+Memory API transport, bounded Context Engine, legacy-store adapters and runtime recovery remain future stages. Retrieval currently uses project/task filters and SQLite LIKE matching, not semantic/vector search. Ingestion adapters must map and validate legacy IDs before recording events or knowledge.

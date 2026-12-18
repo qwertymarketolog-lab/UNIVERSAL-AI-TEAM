@@ -95,6 +95,61 @@ class MemoryStoreFoundationTests(unittest.TestCase):
             "tsk_shared",
         )
 
+
+    def test_event_journal_is_append_only_and_project_scoped(self):
+        project = self.store.register_project("UAT")
+        other = self.store.register_project("Other")
+        task = self.store.register_task(project)
+        event_id = self.store.append_event(
+            "task.started", project_id=project, task_id=task,
+            payload={"attempt": 1, "status": "running"},
+        )
+        self.store.append_event("project.created", project_id=other)
+        events = self.store.list_events(project)
+        self.assertEqual([e["event_id"] for e in events], [event_id])
+        self.assertEqual(events[0]["payload"]["attempt"], 1)
+        with sqlite3.connect(self.db) as conn:
+            with self.assertRaises(sqlite3.IntegrityError):
+                conn.execute("DELETE FROM memory_events WHERE event_id=?", (event_id,))
+            with self.assertRaises(sqlite3.IntegrityError):
+                conn.execute("UPDATE memory_events SET event_type='changed' WHERE event_id=?", (event_id,))
+
+    def test_knowledge_decisions_and_facts_are_retrievable(self):
+        project = self.store.register_project("UAT")
+        task = self.store.register_task(project)
+        agent = self.store.register_agent("Architect", "architect")
+        decision = self.store.record_knowledge(
+            project, "decision", "Shared identity", "Use canonical identity across teams.",
+            task_id=task, created_by=agent, confidence=0.95,
+            source="architecture-review", metadata={"approved": True},
+        )
+        self.store.record_knowledge(project, "fact", "Test result", "Nine tests passed.")
+        found = self.store.search_knowledge(project, kind="decision", query="canonical", task_id=task)
+        self.assertEqual(found[0]["knowledge_id"], decision)
+        self.assertEqual(found[0]["metadata"], {"approved": True})
+
+    def test_knowledge_is_append_only_and_confidence_is_validated(self):
+        project = self.store.register_project("UAT")
+        kid = self.store.record_knowledge(project, "fact", "Fact", "Evidence.")
+        with sqlite3.connect(self.db) as conn:
+            with self.assertRaises(sqlite3.IntegrityError):
+                conn.execute("UPDATE memory_knowledge SET confidence=0 WHERE knowledge_id=?", (kid,))
+            with self.assertRaises(sqlite3.IntegrityError):
+                conn.execute("DELETE FROM memory_knowledge WHERE knowledge_id=?", (kid,))
+        with self.assertRaises(ValueError):
+            self.store.record_knowledge(project, "fact", "Bad", "Body", confidence=1.1)
+
+    def test_event_and_knowledge_reject_invalid_inputs_and_orphan_links(self):
+        project = self.store.register_project("UAT")
+        with self.assertRaises(ValueError):
+            self.store.append_event("")
+        with self.assertRaises(ValueError):
+            self.store.append_event("bad", payload=["not", "object"])
+        with self.assertRaises(ValueError):
+            self.store.record_knowledge(project, "unknown", "Title", "Body")
+        with self.assertRaises(sqlite3.IntegrityError):
+            self.store.record_knowledge("prj_missing", "fact", "Title", "Body")
+
     def test_foreign_keys_reject_orphan_run(self):
         with self.assertRaises(sqlite3.IntegrityError):
             self.store.register_run("tsk_missing")
