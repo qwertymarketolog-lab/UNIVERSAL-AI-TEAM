@@ -34,33 +34,23 @@ curl -s -H "Authorization: Bearer $UAT_MODEL_HUB_TOKEN" \
 объявленные (UNKNOWN price/availability, UNVERIFIED); это не означает
 доступность или разрешение на inference.
 
-## 4. Ручное подключение провайдера `uatmodelhub` в OpenCode
+## 4. Маршрутизация моделей OpenCode
 
-Добавить в `~/.config/opencode/opencode.json` (НЕ автоматически) блок. **Важно:**
-OpenCode не выполняет динамическое обнаружение моделей для
-`@ai-sdk/openai-compatible` — видимость моделей обеспечивается только статическим
-блоком `models` (полный перечень 46 записей дублирует канонический
-`registry/catalog-seed.json`). Блок `options` без `models` даёт 0 видимых моделей.
+Модели opencode/* не направляются через UAT Model Hub. Бесплатные модели OpenCode требуют выполнения самим OpenCode; проксирование их через Hub превращает Hub во внешний API-клиент и не является поддерживаемым маршрутом.
 
-```jsonc
-"provider": {
-  "uatmodelhub": {
-    "npm": "@ai-sdk/openai-compatible",
-    "name": "UAT Model Hub",
-    "options": {
-      "baseURL": "http://127.0.0.1:8787/v1",
-      "apiKey": "{env:UAT_MODEL_HUB_TOKEN}"
-    },
-    "models": { /* полный перечень из opencode-gateway.example.jsonc */ }
-  }
-}
+Если текущие агенты используют uatmodelhub/opencode/*, выполните из корня репозитория:
+
+```bash
+bash scripts/restore-opencode-native-free-routing.sh
 ```
 
-Источник-шаблон (с полным блоком `models` из 46 записей):
-`integrations/model_hub/opencode-gateway.example.jsonc`.
-Автоматизированная вставка с генерацией `models` из seed:
-`scripts/connect-opencode-uatmodelhub.sh`.
-После правки — полный перезапуск OpenCode.
+Скрипт сохраняет backup и меняет только ссылки на модели OpenCode в полях model и small_model. Остальные провайдеры, ключи и параметры не затрагиваются. После выполнения полностью перезапустите OpenCode. При необходимости подключите родной провайдер через /connect.
+
+Model Hub может продолжать показывать декларативный каталог из 46 записей. Это не означает, что все эти модели могут исполняться через Hub:
+- opencode/* — только нативный провайдер OpenCode;
+- beget/* — заблокированы для inference при allow_paid_execution=False;
+- anymodel/* — HOLD при недоступности каталога/Cloudflare 1010;
+- неизвестные цена, доступность или квота — DENY.
 
 ## 5. Проверка Sleepytoken CLI (без `sleepytoken run`)
 
