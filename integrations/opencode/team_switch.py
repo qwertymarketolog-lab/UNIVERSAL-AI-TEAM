@@ -360,6 +360,8 @@ def evaluate_role_model(
         return _deny("denied_auto_switch_to_free_forbidden")
     if not bool(profile.get("beget_allowed")):
         return _deny("denied_beget_not_allowed")
+    if not bool(profile.get("paid_models_enabled")):
+        return _deny("denied_paid_models_disabled")
     if not authorize_paid:
         return _deny("denied_paid_requires_approval")
 
