@@ -294,7 +294,7 @@ class LevelIndependenceTests(unittest.TestCase):
         runtime.update(paid_runtime("beget/glm-5.3"))
         runtime[FREE_AUDITOR] = {"active": True, "price_known": True, "balance_sufficient": True}
         route = build_switch_route(
-            BEGET_PROFILE, "Подготовь план production релиза", profiles=PROFILES,
+            BEGET_PROFILE, "Подготовь план production релиза", profiles=enabled_beget_profiles(),
             routing_config=ROUTING_CONFIG, runtime=runtime, authorize_paid=True,
         )
         self.assertEqual(route["level"], 6)
@@ -356,7 +356,7 @@ class PolicyDeclarationTests(unittest.TestCase):
         for profile in (FREE_PROFILE, BEGET_PROFILE):
             self.assertIs(PROFILES[profile]["automatic_paid_fallback"], False)
         route = build_switch_route(
-            BEGET_PROFILE, "Исправь функцию и добавь тест", profiles=PROFILES,
+            BEGET_PROFILE, "Исправь функцию и добавь тест", profiles=enabled_beget_profiles(),
             routing_config=ROUTING_CONFIG,
             runtime={
                 "beget/gpt-6.2-sol": {"active": True, "price_known": True, "balance_sufficient": True},
