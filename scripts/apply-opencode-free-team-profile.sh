@@ -82,9 +82,9 @@ for name in architect coder lead qa; do
 done
 
 BEFORE_COUNTS="$(jq -c '[
-  (.provider.beget.models // {}) | length,
-  (.provider.anymodel.models // {}) | length,
-  (.provider.uatmodelhub.models // {}) | length
+  ((.provider.beget.models // {}) | length),
+  ((.provider.anymodel.models // {}) | length),
+  ((.provider.uatmodelhub.models // {}) | length)
 ]' "$CONFIG")"
 
 jq --argjson routes "$ROUTES_JSON" '
