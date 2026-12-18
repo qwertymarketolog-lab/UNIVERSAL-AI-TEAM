@@ -204,6 +204,10 @@ class WorkerTests(unittest.TestCase):
                 "allow_system": False,
                 "allow_git_publish": False,
                 "allow_commit": False,
+                "allow_paid_fallback": False,
+                "allow_secret_access": False,
+                "allow_shell_unlisted": False,
+                "allow_external_directories": False,
             },
         }
         (registry_root / "test-project.json").write_text(
