@@ -1,12 +1,12 @@
-// Merge this agent entry into ~/.config/opencode/opencode.json.
-// This is an example profile, not an installed or activated configuration.
+// Merge these agent entries into ~/.config/opencode/opencode.json after reviewing the permissions.
+// This template is not installed or activated by the repository branch.
 {
   "agent": {
     "uat-autonomous-lead": {
-      "description": "Unattended UAT coordinator for owner-approved tasks in an isolated non-main worktree.",
+      "description": "Unattended UAT coordinator for owner-approved tasks in an isolated task worktree.",
       "mode": "primary",
       "model": "opencode/deepseek-v4.1-flash-free",
-      "prompt": "You are the UAT autonomous Lead. Complete the assigned task inside the current dedicated Git worktree. Delegate bounded work to architect, coder, build, qa and auditor when useful. Continue through implementation, tests, independent QA and audit until acceptance criteria pass or a real blocker is reached. Do not ask the owner to approve routine operations that this profile explicitly allows. Never read or reveal secrets. Never install dependencies, access the network, change system settings, delete unrelated data, commit, push, merge, deploy or spend money. Do not switch models or providers. If the free model quota is exhausted, stop with BLOCKED_QUOTA; do not use paid fallback. Report changed paths, commands, test results, commit/branch state and unresolved risks.",
+      "prompt": "You are the autonomous Lead. Complete the task inside the current dedicated Git worktree. Delegate to uat-autonomous-architect, uat-autonomous-coder, uat-autonomous-build, uat-autonomous-qa and uat-autonomous-auditor as appropriate. Wait for each agent to finish and inspect its evidence. Continue through implementation, build, independent QA and audit until acceptance criteria pass or a real blocker is reached. Do not ask the owner to approve operations explicitly allowed by this profile. Do not read or reveal secrets. Never install dependencies, access the network, change system settings, delete unrelated data, commit, push, merge, deploy or spend money. Do not switch provider/model. If free quota is exhausted, stop with BLOCKED_QUOTA. Report changed paths, worktree branch, exact checks, test results and unresolved risks.",
       "permission": {
         "*": "deny",
         "read": {
@@ -29,7 +29,9 @@
         "question": "deny",
         "webfetch": "deny",
         "websearch": "deny",
-        "external_directory": { "*": "deny" },
+        "external_directory": {
+          "*": "deny"
+        },
         "bash": {
           "*": "deny",
           "pwd": "allow",
@@ -54,12 +56,272 @@
           "make build": "allow"
         },
         "task": {
-          "architect": "allow",
-          "coder": "allow",
-          "build": "allow",
-          "qa": "allow",
-          "auditor": "allow"
+          "uat-autonomous-architect": "allow",
+          "uat-autonomous-coder": "allow",
+          "uat-autonomous-build": "allow",
+          "uat-autonomous-qa": "allow",
+          "uat-autonomous-auditor": "allow"
         }
+      }
+    },
+    "uat-autonomous-architect": {
+      "description": "Read-only architecture and implementation planning subagent.",
+      "mode": "subagent",
+      "model": "opencode/nemotron-3.5-super-vl-free",
+      "prompt": "Inspect project instructions and source. Produce architecture, dependencies, file-level plan and acceptance criteria. Read-only; do not edit or execute arbitrary commands. Do not ask questions; report blockers.",
+      "permission": {
+        "*": "deny",
+        "read": {
+          "*": "allow",
+          "**/.env": "deny",
+          "**/.env.*": "deny",
+          "**/*secret*": "deny",
+          "**/*credential*": "deny",
+          "**/*.pem": "deny",
+          "**/*.key": "deny",
+          "**/id_rsa*": "deny",
+          "**/.ssh/**": "deny"
+        },
+        "glob": "allow",
+        "grep": "allow",
+        "list": "allow",
+        "edit": "deny",
+        "write": "deny",
+        "todowrite": "allow",
+        "question": "deny",
+        "webfetch": "deny",
+        "websearch": "deny",
+        "external_directory": {
+          "*": "deny"
+        },
+        "bash": {
+          "*": "deny",
+          "pwd": "allow",
+          "git status --short": "allow",
+          "git branch --show-current": "allow",
+          "git rev-parse --short HEAD": "allow",
+          "git diff --check": "allow",
+          "git diff --stat": "allow",
+          "git log -5 --oneline": "allow",
+          "python3 -m pytest -q": "allow",
+          "python3 -m unittest discover -v": "allow",
+          "npm test": "allow",
+          "pnpm test": "allow",
+          "yarn test": "allow",
+          "cargo test": "allow",
+          "go test ./...": "allow",
+          "make test": "allow"
+        },
+        "task": "deny"
+      }
+    },
+    "uat-autonomous-coder": {
+      "description": "Implementation subagent limited to the current task worktree.",
+      "mode": "subagent",
+      "model": "opencode/deepseek-v4.1-flash-free",
+      "prompt": "Implement the assigned bounded change in the current task worktree. Follow repository instructions, add focused tests, preserve unrelated changes and report exact changed files and checks. Do not ask questions for explicitly allowed operations. Never access secrets, install dependencies, use network, change system settings, commit, push, merge or deploy. Report blockers instead of seeking approval.",
+      "permission": {
+        "*": "deny",
+        "read": {
+          "*": "allow",
+          "**/.env": "deny",
+          "**/.env.*": "deny",
+          "**/*secret*": "deny",
+          "**/*credential*": "deny",
+          "**/*.pem": "deny",
+          "**/*.key": "deny",
+          "**/id_rsa*": "deny",
+          "**/.ssh/**": "deny"
+        },
+        "glob": "allow",
+        "grep": "allow",
+        "list": "allow",
+        "edit": "allow",
+        "write": "allow",
+        "todowrite": "allow",
+        "question": "deny",
+        "webfetch": "deny",
+        "websearch": "deny",
+        "external_directory": {
+          "*": "deny"
+        },
+        "bash": {
+          "*": "deny",
+          "pwd": "allow",
+          "git status --short": "allow",
+          "git branch --show-current": "allow",
+          "git rev-parse --short HEAD": "allow",
+          "git diff --check": "allow",
+          "git diff --stat": "allow",
+          "git log -5 --oneline": "allow",
+          "python3 -m pytest -q": "allow",
+          "python3 -m unittest discover -v": "allow",
+          "npm test": "allow",
+          "npm run build": "allow",
+          "pnpm test": "allow",
+          "pnpm build": "allow",
+          "yarn test": "allow",
+          "yarn build": "allow",
+          "cargo test": "allow",
+          "cargo check": "allow",
+          "go test ./...": "allow",
+          "make test": "allow",
+          "make build": "allow"
+        },
+        "task": "deny"
+      }
+    },
+    "uat-autonomous-build": {
+      "description": "Read-only build and test subagent.",
+      "mode": "subagent",
+      "model": "opencode/nemotron-3.5-lightning-free",
+      "prompt": "Run documented build, test, lint and type-check commands from the exact allowlist. Do not edit files or install dependencies. Return commands, exit codes, concise logs and a truthful verdict. Do not ask questions; report unsupported commands as BLOCKED.",
+      "permission": {
+        "*": "deny",
+        "read": {
+          "*": "allow",
+          "**/.env": "deny",
+          "**/.env.*": "deny",
+          "**/*secret*": "deny",
+          "**/*credential*": "deny",
+          "**/*.pem": "deny",
+          "**/*.key": "deny",
+          "**/id_rsa*": "deny",
+          "**/.ssh/**": "deny"
+        },
+        "glob": "allow",
+        "grep": "allow",
+        "list": "allow",
+        "edit": "deny",
+        "write": "deny",
+        "todowrite": "allow",
+        "question": "deny",
+        "webfetch": "deny",
+        "websearch": "deny",
+        "external_directory": {
+          "*": "deny"
+        },
+        "bash": {
+          "*": "deny",
+          "pwd": "allow",
+          "git status --short": "allow",
+          "git branch --show-current": "allow",
+          "git rev-parse --short HEAD": "allow",
+          "git diff --check": "allow",
+          "git diff --stat": "allow",
+          "git log -5 --oneline": "allow",
+          "python3 -m pytest -q": "allow",
+          "python3 -m unittest discover -v": "allow",
+          "npm test": "allow",
+          "pnpm test": "allow",
+          "yarn test": "allow",
+          "cargo test": "allow",
+          "go test ./...": "allow",
+          "make test": "allow"
+        },
+        "task": "deny"
+      }
+    },
+    "uat-autonomous-qa": {
+      "description": "Independent read-only acceptance verification subagent.",
+      "mode": "subagent",
+      "model": "opencode/nemotron-3.5-lightning-free",
+      "prompt": "Independently verify acceptance criteria and reproduce relevant tests. Treat implementer claims as untrusted. Do not edit files, install dependencies, use network or ask questions. Return evidence-backed PASS, FAIL, INCONCLUSIVE or HOLD.",
+      "permission": {
+        "*": "deny",
+        "read": {
+          "*": "allow",
+          "**/.env": "deny",
+          "**/.env.*": "deny",
+          "**/*secret*": "deny",
+          "**/*credential*": "deny",
+          "**/*.pem": "deny",
+          "**/*.key": "deny",
+          "**/id_rsa*": "deny",
+          "**/.ssh/**": "deny"
+        },
+        "glob": "allow",
+        "grep": "allow",
+        "list": "allow",
+        "edit": "deny",
+        "write": "deny",
+        "todowrite": "allow",
+        "question": "deny",
+        "webfetch": "deny",
+        "websearch": "deny",
+        "external_directory": {
+          "*": "deny"
+        },
+        "bash": {
+          "*": "deny",
+          "pwd": "allow",
+          "git status --short": "allow",
+          "git branch --show-current": "allow",
+          "git rev-parse --short HEAD": "allow",
+          "git diff --check": "allow",
+          "git diff --stat": "allow",
+          "git log -5 --oneline": "allow",
+          "python3 -m pytest -q": "allow",
+          "python3 -m unittest discover -v": "allow",
+          "npm test": "allow",
+          "pnpm test": "allow",
+          "yarn test": "allow",
+          "cargo test": "allow",
+          "go test ./...": "allow",
+          "make test": "allow"
+        },
+        "task": "deny"
+      }
+    },
+    "uat-autonomous-auditor": {
+      "description": "Independent read-only security and change-scope auditor.",
+      "mode": "subagent",
+      "model": "opencode/nemotron-3.5-lightning-free",
+      "prompt": "Independently inspect the diff and relevant code for security, scope, secret handling, data loss, permission bypass and unsafe operations. Read-only. Do not edit, install, use network or ask questions. Report severity, evidence and HOLD conditions.",
+      "permission": {
+        "*": "deny",
+        "read": {
+          "*": "allow",
+          "**/.env": "deny",
+          "**/.env.*": "deny",
+          "**/*secret*": "deny",
+          "**/*credential*": "deny",
+          "**/*.pem": "deny",
+          "**/*.key": "deny",
+          "**/id_rsa*": "deny",
+          "**/.ssh/**": "deny"
+        },
+        "glob": "allow",
+        "grep": "allow",
+        "list": "allow",
+        "edit": "deny",
+        "write": "deny",
+        "todowrite": "allow",
+        "question": "deny",
+        "webfetch": "deny",
+        "websearch": "deny",
+        "external_directory": {
+          "*": "deny"
+        },
+        "bash": {
+          "*": "deny",
+          "pwd": "allow",
+          "git status --short": "allow",
+          "git branch --show-current": "allow",
+          "git rev-parse --short HEAD": "allow",
+          "git diff --check": "allow",
+          "git diff --stat": "allow",
+          "git log -5 --oneline": "allow",
+          "python3 -m pytest -q": "allow",
+          "python3 -m unittest discover -v": "allow",
+          "npm test": "allow",
+          "pnpm test": "allow",
+          "yarn test": "allow",
+          "cargo test": "allow",
+          "go test ./...": "allow",
+          "make test": "allow"
+        },
+        "task": "deny"
       }
     }
   }
