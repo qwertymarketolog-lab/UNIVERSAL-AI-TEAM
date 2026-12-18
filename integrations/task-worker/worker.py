@@ -73,6 +73,67 @@ def validate_workspace(project_dir: str, roots: tuple[Path, ...]) -> Path:
     return root
 
 
+def authorize_project_for_worker(project_dir: str, registry_dir: str | Path,
+                                  worktree_root: str | Path, model: str) -> dict[str, Any]:
+    """Require a verified, explicit per-project standing worker grant."""
+    project_root = Path(project_dir).expanduser().resolve(strict=True)
+    registry_root = Path(registry_dir).expanduser().resolve(strict=True)
+    configured_worktree_root = Path(worktree_root).expanduser().resolve(strict=True)
+    if not registry_root.is_dir():
+        raise ValueError("worker project registry is unavailable")
+    matches: list[tuple[dict[str, Any], dict[str, Any]]] = []
+    for record_path in sorted(registry_root.glob("*.json")):
+        if record_path.is_symlink() or not record_path.is_file():
+            raise ValueError("worker registry entries must be regular files")
+        try:
+            record = json.loads(record_path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError) as exc:
+            raise ValueError("worker registry contains an unreadable record") from exc
+        local = record.get("local", {}) if isinstance(record, dict) else {}
+        worktrees = local.get("worktrees", []) if isinstance(local, dict) else []
+        if not isinstance(worktrees, list):
+            raise ValueError("worker registry worktree list is invalid")
+        for item in worktrees:
+            if not isinstance(item, dict) or not isinstance(item.get("path"), str):
+                continue
+            try:
+                registered_root = Path(item["path"]).expanduser().resolve(strict=True)
+            except OSError:
+                continue
+            if registered_root == project_root:
+                matches.append((record, item))
+    if len(matches) != 1:
+        raise ValueError("project path is not uniquely registered for worker execution")
+    record, worktree = matches[0]
+    verification = record.get("verification", {})
+    if record.get("status") != "active_verified" or verification.get("status") != "verified":
+        raise ValueError("project registry verification is not active and verified")
+    if worktree.get("state") != "verified":
+        raise ValueError("registered source worktree is not verified")
+    grant = record.get("worker_access")
+    if not isinstance(grant, dict) or grant.get("enabled") is not True:
+        raise ValueError("project has no explicit worker_access grant")
+    if Path(grant.get("worktree_root", "")).expanduser().resolve() != configured_worktree_root:
+        raise ValueError("configured task worktree root does not match project authorization")
+    allowed_branches = grant.get("allowed_branches")
+    branch = subprocess.run(
+        ["git", "-C", str(project_root), "branch", "--show-current"],
+        check=True, capture_output=True, text=True, timeout=5,
+    ).stdout.strip()
+    if not isinstance(allowed_branches, list) or branch not in allowed_branches:
+        raise ValueError("source branch is not authorized for autonomous work")
+    if model not in grant.get("allowed_models", []):
+        raise ValueError("FREE model is not authorized by the project registry")
+    # Current OpenCode profile grants whole-worktree editing. Narrow path grants
+    # are rejected until they can be enforced in the runtime permission map.
+    if grant.get("allowed_paths") not in (["**"], ["*"]):
+        raise ValueError("worker currently requires an explicit whole-worktree path grant")
+    for flag in ("allow_network", "allow_install", "allow_system", "allow_git_publish", "allow_commit"):
+        if grant.get(flag) is not False:
+            raise ValueError(f"worker grant must explicitly deny {flag}")
+    return {"project_id": record.get("project_id"), "branch": branch}
+
+
 def prepare_task_worktree(project_dir: str, task_id: str,
                           roots: tuple[Path, ...], worktree_root: str | Path) -> Path:
     """Create or resume an isolated non-main worktree for one durable task."""
@@ -359,10 +420,11 @@ class OpenCodeRunner:
 
 class Worker:
     def __init__(self, store: WorkerStore, runner: OpenCodeRunner,
-                 roots: tuple[Path, ...], worktree_root: Path, worker_id: str,
-                 poll_seconds: int, lease_seconds: int, max_attempts: int):
+                 roots: tuple[Path, ...], worktree_root: Path, registry_dir: Path,
+                 worker_id: str, poll_seconds: int, lease_seconds: int, max_attempts: int):
         self.store, self.runner, self.roots = store, runner, roots
         self.worktree_root = worktree_root
+        self.registry_dir = registry_dir
         self.worker_id = worker_id
         self.poll_seconds, self.lease_seconds = poll_seconds, lease_seconds
         self.max_attempts = max_attempts
@@ -385,6 +447,9 @@ class Worker:
                 if self.store.task_status(task["task_id"]) == "CANCEL_REQUESTED":
                     self.store.finish(task["task_id"], self.worker_id, "CANCELLED")
                     continue
+                authorize_project_for_worker(
+                    task["project_dir"], self.registry_dir, self.worktree_root, self.runner.model
+                )
                 workspace = prepare_task_worktree(
                     task["project_dir"], task["task_id"], self.roots, self.worktree_root
                 )
@@ -434,6 +499,10 @@ def main() -> int:
             "UAT_WORKER_WORKTREE_ROOT",
             str(Path.home() / ".local/share/universal-ai-team/worktrees"),
         )).expanduser().resolve()
+        registry_dir = Path(os.environ.get(
+            "UAT_WORKER_REGISTRY_DIR",
+            str(Path(__file__).resolve().parents[2] / "registry" / "projects"),
+        )).expanduser().resolve()
         worker_id = os.environ.get("UAT_WORKER_ID", f"worker-{uuid.uuid4().hex[:12]}")
         model = os.environ.get("UAT_WORKER_MODEL", DEFAULT_MODEL)
         agent = os.environ.get("UAT_WORKER_AGENT", "uat-autonomous-lead")
@@ -447,7 +516,7 @@ def main() -> int:
             raise ValueError("UAT_WORKER_TIMEOUT_SECONDS must be between 30 and 7200")
         worker = Worker(
             WorkerStore(db), OpenCodeRunner(model, agent, timeout),
-            roots, worktree_root, worker_id, poll, lease, retries,
+            roots, worktree_root, registry_dir, worker_id, poll, lease, retries,
         )
         signal.signal(signal.SIGTERM, worker.stop)
         signal.signal(signal.SIGINT, worker.stop)
