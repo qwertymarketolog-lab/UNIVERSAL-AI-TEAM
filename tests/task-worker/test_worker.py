@@ -179,6 +179,8 @@ class WorkerTests(unittest.TestCase):
         self.init_repo(project, "worker/test")
 
         class FakeRunner:
+            model = DEFAULT_MODEL
+
             def run(self, task, workspace, heartbeat, cancelled):
                 heartbeat()
                 self.assert_workspace = workspace
