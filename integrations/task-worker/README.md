@@ -34,10 +34,12 @@ Start from the secret-free template `integrations/task-worker/worker.env.example
 
 Required:
 - TASK_DB_PATH — same SQLite database used by Telegram task intake.
-- UAT_WORKER_ALLOWED_ROOTS — absolute directories separated by the platform path separator. Each task worktree must be inside one of them.
-- UAT_WORKER_EXECUTION_ENABLED=true — explicit opt-in switch.
+- UAT_WORKER_ALLOWED_ROOTS — absolute source-repository and pre-created worktree-root directories separated by the platform path separator.
+- UAT_WORKER_EXECUTION_ENABLED — keep false until the project registry grant, profile and host service are reviewed; set true only for an authorized project.
 
 Optional:
+- UAT_WORKER_WORKTREE_ROOT — pre-created per-task worktree directory; defaults to `~/.local/share/universal-ai-team/worktrees`.
+- UAT_WORKER_REGISTRY_DIR — project registry directory; defaults to `<repo>/registry/projects`.
 - UAT_WORKER_ID — stable worker identifier; defaults to a random process ID.
 - UAT_WORKER_MODEL — defaults to opencode/deepseek-v4.1-flash-free. The worker rejects IDs not starting with opencode/ and ending in -free.
 - UAT_WORKER_AGENT — defaults to uat-autonomous-lead.
