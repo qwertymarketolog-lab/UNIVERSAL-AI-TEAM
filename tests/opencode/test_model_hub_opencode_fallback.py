@@ -28,7 +28,7 @@ class OpenCodeCLIFallbackTests(unittest.TestCase):
         return runner, captured
 
     def test_runs_pinned_model_and_parses_jsonl(self):
-        stdout = "\\n".join([
+        stdout = "\n".join([
             event("step_start", {"type": "step-start"}),
             event("text", {"type": "text", "text": "Free answer"}),
             event("step_finish", {"type": "step-finish", "tokens": {"input": 12, "output": 4}}),
