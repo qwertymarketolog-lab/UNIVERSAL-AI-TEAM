@@ -6,7 +6,9 @@ on:
       - feat/task-013-autonomous-worker
     paths:
       - "integrations/model_hub/budget.py"
+      - "integrations/model_hub/gateway.py"
       - "tests/opencode/test_model_hub_budget.py"
+      - "tests/opencode/test_model_hub_gateway_budget.py"
       - ".github/workflows/model-hub-budget.yml"
   pull_request:
     paths:
@@ -25,7 +27,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: Compile budget ledger
-        run: python -m py_compile integrations/model_hub/budget.py
+      - name: Compile budget gateway
+        run: python -m py_compile integrations/model_hub/budget.py integrations/model_hub/gateway.py
       - name: Run budget tests
-        run: python -m unittest discover -s tests/opencode -p 'test_model_hub_budget.py' -v
+        run: python -m unittest discover -s tests/opencode -p 'test_model_hub*budget.py' -v
