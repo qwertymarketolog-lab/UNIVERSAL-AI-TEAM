@@ -8,8 +8,8 @@
 # shows models declared in the provider's `models` block (see the canonical
 # template integrations/model_hub/opencode-gateway.example.jsonc). This script
 # therefore generates the `models` block from the canonical
-# registry/catalog-seed.json (single source of truth) so all 46 entries become
-# visible in OpenCode.
+# registry/catalog-seed.json (single source of truth), excluding OpenCode-native
+# entries that must execute through OpenCode's built-in provider.
 set -euo pipefail
 
 CONFIG="${OPENCODE_CONFIG:-$HOME/.config/opencode/opencode.json}"
@@ -54,7 +54,10 @@ mv "$CONFIG.tmp" "$CONFIG"
 echo "provider uatmodelhub added/updated with $MODEL_COUNT declared models."
 
 echo
-echo "NOTE: OpenCode-hosted free models are intentionally NOT added to UAT Model Hub."\necho "Use scripts/restore-opencode-native-free-routing.sh for agents currently routed through the Hub."\necho\necho "NEXT (manual, by owner):"
+echo "NOTE: OpenCode-hosted free models are intentionally NOT added to UAT Model Hub."
+echo "Use scripts/restore-opencode-native-free-routing.sh for agents currently routed through the Hub."
+echo
+echo "NEXT (manual, by owner):"
 echo "  1) ensure the SAME UAT_MODEL_HUB_TOKEN is available to the OpenCode process"
 echo "  2) fully restart OpenCode"
 echo "  3) verify: opencode shows only Hub-backed Beget/AnyModel declarations"
