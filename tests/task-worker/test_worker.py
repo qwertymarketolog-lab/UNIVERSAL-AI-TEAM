@@ -1,0 +1,115 @@
+import os
+import sqlite3
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+BOT = ROOT / "integrations" / "telegram-bot"
+WORKER = ROOT / "integrations" / "task-worker"
+sys.path.insert(0, str(BOT))
+sys.path.insert(0, str(WORKER))
+
+from task_store import TaskStore
+from worker import OpenCodeRunner, Worker, WorkerStore, redact, validate_workspace
+
+
+class WorkerTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.root = Path(self.tmp.name)
+        self.db = self.root / "tasks.sqlite3"
+        self.tasks = TaskStore(self.db)
+        self.task_id = self.tasks.create(
+            123, 456, str(self.root / "project"), "inspect project safely"
+        )
+        self.store = WorkerStore(self.db)
+
+    def test_claim_is_exclusive_between_workers(self):
+        first = self.store.claim("worker-a", 90, 2)
+        second = self.store.claim("worker-b", 90, 2)
+        self.assertEqual(first["task_id"], self.task_id)
+        self.assertIsNone(second)
+        self.assertEqual(self.store.task_status(self.task_id), "RUNNING")
+
+    def test_expired_lease_can_be_reclaimed(self):
+        first = self.store.claim("worker-a", 90, 3)
+        self.assertIsNotNone(first)
+        with sqlite3.connect(self.db) as conn:
+            conn.execute(
+                "UPDATE worker_leases SET lease_expires_at='2000-01-01T00:00:00+00:00' WHERE task_id=?",
+                (self.task_id,),
+            )
+        second = self.store.claim("worker-b", 90, 3)
+        self.assertEqual(second["task_id"], self.task_id)
+        with sqlite3.connect(self.db) as conn:
+            attempts = conn.execute(
+                "SELECT attempts FROM worker_leases WHERE task_id=?", (self.task_id,)
+            ).fetchone()[0]
+        self.assertEqual(attempts, 2)
+
+    def test_retry_budget_exhaustion_moves_task_to_hold(self):
+        self.store.claim("worker-a", 90, 1)
+        with sqlite3.connect(self.db) as conn:
+            conn.execute(
+                "UPDATE worker_leases SET lease_expires_at='2000-01-01T00:00:00+00:00' WHERE task_id=?",
+                (self.task_id,),
+            )
+        self.assertIsNone(self.store.claim("worker-b", 90, 1))
+        self.assertEqual(self.store.task_status(self.task_id), "HOLD")
+
+    def test_paid_or_non_opencode_model_is_rejected(self):
+        with self.assertRaises(ValueError):
+            OpenCodeRunner("beget/paid-model", "lead", 60)
+        with self.assertRaises(ValueError):
+            OpenCodeRunner("opencode/example-paid", "lead", 60)
+        self.assertEqual(
+            OpenCodeRunner("opencode/deepseek-v4.1-flash-free", "lead", 60).model,
+            "opencode/deepseek-v4.1-flash-free",
+        )
+
+    def test_secret_patterns_are_redacted(self):
+        raw = "api_key=abc123 secret:xyz Bearer abc.def.ghi ghp_12345678901234567890"
+        safe = redact(raw)
+        self.assertNotIn("abc123", safe)
+        self.assertNotIn("xyz", safe)
+        self.assertNotIn("abc.def.ghi", safe)
+        self.assertNotIn("ghp_12345678901234567890", safe)
+        self.assertIn("[REDACTED]", safe)
+
+    def test_workspace_must_be_inside_allowed_root_and_non_main_branch(self):
+        project = self.root / "project"
+        project.mkdir()
+        subprocess.run(["git", "init", "-b", "worker/test", str(project)], check=True,
+                       capture_output=True, timeout=10)
+        self.assertEqual(validate_workspace(str(project), (self.root,)), project.resolve())
+        with self.assertRaises(ValueError):
+            validate_workspace(str(project), (self.root / "other",))
+
+    def test_worker_completes_task_using_injected_runner(self):
+        project = self.root / "project"
+        project.mkdir()
+        subprocess.run(["git", "init", "-b", "worker/test", str(project)], check=True,
+                       capture_output=True, timeout=10)
+
+        class FakeRunner:
+            def run(self, task, workspace, heartbeat, cancelled):
+                heartbeat()
+                self.assert_workspace = workspace
+                return "verified test result"
+
+        worker = Worker(
+            self.store, FakeRunner(), (self.root,), "worker-test",
+            poll_seconds=1, lease_seconds=60, max_attempts=1,
+        )
+        worker.run(once=True)
+        result = self.tasks.get(self.task_id, 123)
+        self.assertEqual(result["status"], "DONE")
+        self.assertEqual(result["response"], "verified test result")
+
+
+if __name__ == "__main__":
+    unittest.main()
