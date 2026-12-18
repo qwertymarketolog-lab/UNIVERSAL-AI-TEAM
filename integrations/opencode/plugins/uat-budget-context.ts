@@ -51,21 +51,23 @@ export default Plugin.define({
         // Non-JSON native provider traffic is not budget-routed.
       }
 
+      const rootTaskID = await resolveRootTaskID(event.sessionID)
       if (
+        rootTaskID &&
         typeof requestedBudget === "number" &&
         Number.isInteger(requestedBudget) &&
         ALLOWED_BUDGETS.has(requestedBudget)
       ) {
-        sessionBudgets.set(event.sessionID, requestedBudget)
+        sessionBudgets.set(rootTaskID, requestedBudget)
       }
-
-      const rootTaskID = await resolveRootTaskID(event.sessionID)
       if (rootTaskID) {
         event.request.headers.set("x-uat-task-id", rootTaskID)
       } else {
         event.request.headers.delete("x-uat-task-id")
       }
-      const budget = sessionBudgets.get(event.sessionID) ?? DEFAULT_BUDGET
+      const budget = rootTaskID
+        ? sessionBudgets.get(rootTaskID) ?? DEFAULT_BUDGET
+        : DEFAULT_BUDGET
       event.request.headers.set("x-uat-request-id", randomUUID())
       event.request.headers.set("x-uat-budget-rub", String(budget))
     }, { providerID: "uatmodelhub" })
