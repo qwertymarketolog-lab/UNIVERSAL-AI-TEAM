@@ -20,6 +20,7 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from typing import Any
 
+from .budget import BudgetError, BudgetExceeded, TaskBudgetLedger, estimate_request_cost
 from .catalog import ModelCatalog
 from .providers import ProviderRegistry
 from .quotas import evaluate_quota, quota_blocks, QuotaRecord
@@ -55,6 +56,11 @@ class PolicyDenied(GatewayError):
     code = "policy_denied"
 
 
+class BudgetDenied(GatewayError):
+    status_code = 402
+    code = "task_budget_exceeded"
+
+
 @dataclass
 class StreamChunk:
     """A single SSE chunk produced by the gateway."""
@@ -78,6 +84,9 @@ class OpenAICompatibleGateway:
         transport: Callable[..., dict[str, Any]] | None = None,
         timeout_seconds: float = 30.0,
         allow_paid_execution: bool = False,
+        budget_ledger: TaskBudgetLedger | None = None,
+        free_fallback: Callable[[Mapping[str, Any], str], dict[str, Any]] | None = None,
+        free_fallback_models: frozenset[str] = frozenset(),
     ) -> None:
         self.catalog = catalog
         self.providers = providers
@@ -86,6 +95,9 @@ class OpenAICompatibleGateway:
         self._transport = transport
         self.timeout_seconds = timeout_seconds
         self.allow_paid_execution = allow_paid_execution
+        self.budget_ledger = budget_ledger
+        self._free_fallback = free_fallback
+        self._free_fallback_models = frozenset(free_fallback_models)
 
     # -- auth -------------------------------------------------------------- #
     def _check_auth(self, authorization: str | None) -> None:
@@ -138,6 +150,8 @@ class OpenAICompatibleGateway:
         # Route through the router's fail-closed decision (quota/availability/price).
         route = self.router.select_manual(model, authorize_paid=prop)
         if route.status != "READY":
+            if paid and route.reason and route.reason.startswith("quota_"):
+                return self._fallback_to_free(payload, route.reason)
             raise PolicyDenied(route.reason or "model not admissible")
 
         adapter = self.providers.get(entry.provider)
@@ -147,18 +161,92 @@ class OpenAICompatibleGateway:
         if self._transport is None:
             raise GatewayError("no upstream transport configured", code="transport_missing")
 
+        reservation_id = None
+        reserved_rub = 0.0
+        if paid:
+            if self.budget_ledger is None:
+                raise PolicyDenied("paid task budget ledger is not configured")
+            metadata = payload.get("metadata")
+            if not isinstance(metadata, Mapping):
+                raise PolicyDenied("paid request requires task budget metadata")
+            task_id = metadata.get("task_id")
+            request_id = metadata.get("request_id")
+            limit_rub = metadata.get("budget_rub")
+            if not isinstance(task_id, str) or not task_id.strip():
+                raise PolicyDenied("paid request requires metadata.task_id")
+            if not isinstance(request_id, str) or not request_id.strip():
+                raise PolicyDenied("paid request requires metadata.request_id")
+            if entry.currency != "RUB" or entry.billing_unit != "per_1m_tokens":
+                raise PolicyDenied("paid model must have verified RUB per-1M-token pricing")
+            try:
+                reserved_rub, _, _ = estimate_request_cost(
+                    payload,
+                    input_price_rub_per_million=entry.input_price,
+                    output_price_rub_per_million=entry.output_price,
+                )
+                self.budget_ledger.reserve(task_id, limit_rub, request_id, reserved_rub)
+            except BudgetExceeded:
+                return self._fallback_to_free(payload, "task_budget_exhausted")
+            except BudgetError as exc:
+                raise PolicyDenied(f"task budget rejected: {exc}") from exc
+            reservation_id = request_id
+
         upstream_payload = self._transform_request(payload, entry)
         try:
             upstream = self._transport(
                 adapter, upstream_payload, self.timeout_seconds
             )
         except GatewayError:
+            # The upstream may have accepted/billed the request before failing.
+            # Keep the reservation held; never refund an ambiguous outcome.
             raise
         except Exception as exc:  # noqa: BLE001 - bounded upstream capture
             raise GatewayError(f"upstream error: {type(exc).__name__}",
                                code="upstream_error") from exc
 
-        return self._transform_response(upstream, entry)
+        transformed = self._transform_response(upstream, entry)
+        if reservation_id is not None:
+            usage = upstream.get("usage") if isinstance(upstream, Mapping) else None
+            actual = reserved_rub
+            if isinstance(usage, Mapping):
+                prompt_tokens = usage.get("prompt_tokens")
+                completion_tokens = usage.get("completion_tokens")
+                if (
+                    isinstance(prompt_tokens, int) and not isinstance(prompt_tokens, bool)
+                    and prompt_tokens >= 0
+                    and isinstance(completion_tokens, int) and not isinstance(completion_tokens, bool)
+                    and completion_tokens >= 0
+                ):
+                    actual = (
+                        prompt_tokens * entry.input_price
+                        + completion_tokens * entry.output_price
+                    ) / 1_000_000
+            snapshot = self.budget_ledger.settle(reservation_id, actual)
+            transformed["uat_budget"] = {
+                "task_id": snapshot.task_id,
+                "limit_rub": snapshot.limit_rub,
+                "spent_rub": snapshot.spent_rub,
+                "remaining_rub": snapshot.remaining_rub,
+                "exhausted": snapshot.exhausted,
+            }
+        return transformed
+
+    def _fallback_to_free(self, payload: Mapping[str, Any], reason: str) -> dict[str, Any]:
+        metadata = payload.get("metadata")
+        model_id = metadata.get("free_fallback_model") if isinstance(metadata, Mapping) else None
+        if (
+            self._free_fallback is None
+            or not isinstance(model_id, str)
+            or model_id not in self._free_fallback_models
+        ):
+            raise BudgetDenied("paid route stopped; verified free fallback is not configured")
+        result = self._free_fallback(payload, model_id)
+        if not isinstance(result, dict):
+            raise GatewayError("free fallback returned an invalid response", code="fallback_invalid")
+        response = dict(result)
+        response["model"] = model_id
+        response["uat_fallback"] = {"from": "paid", "to": model_id, "reason": reason}
+        return response
 
     def stream_chat_completions(
         self,
