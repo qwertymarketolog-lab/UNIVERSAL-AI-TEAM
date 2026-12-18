@@ -1,12 +1,12 @@
 {
   "$schema": "https://opencode.ai/config.json",
   // Провайдер UAT Model Hub — OpenAI-compatible gateway поверх единого каталога.
-  // Gateway отдаёт ВСЕ модели единого каталога через GET /v1/models (35 = 32
-  // Beget chat + 3 AnyModel). Блок `models` ниже — лишь
-  // декларация видимости в OpenCode; он дублирует каноничный source-of-truth
-  // `registry/catalog-seed.json`. Наличие модели здесь НЕ означает доступность
-  // или разрешение на inference: gateway и provider_policy отсекают всё, что не
-  // подтверждено free/verified (fail-closed).
+  // GET /v1/models returns the full declarative catalog (46 = 11 OpenCode,
+  // 32 Beget, 3 AnyModel). This static provider.models block intentionally
+  // contains only 35 Hub-backed declarations (32 Beget + 3 AnyModel).
+  // Native OpenCode free models must use the built-in `opencode` provider.
+  // Presence in either catalog is NOT proof of availability or inference
+  // permission: unknown price/availability/quota remains fail-closed.
   "provider": {
     "uatmodelhub": {
       "npm": "@ai-sdk/openai-compatible",
