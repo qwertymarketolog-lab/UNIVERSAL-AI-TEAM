@@ -295,12 +295,26 @@ def main() -> int:  # pragma: no cover - entrypoint only
     from .gateway import OpenAICompatibleGateway
     from .transport import openai_chat_transport
     from .budget import TaskBudgetLedger
+    from .opencode_fallback import OpenCodeCLIFallback
 
     persist_path = os.environ.get("UAT_MODEL_HUB_STORE") or None
     budget_path = os.environ.get("UAT_MODEL_HUB_BUDGET_DB") or str(
         Path.home() / ".local" / "state" / "uat-model-hub" / "budget.sqlite3"
     )
     budget_ledger = TaskBudgetLedger(budget_path)
+    free_models = frozenset(
+        item.strip() for item in os.environ.get(
+            "UAT_MODEL_HUB_FREE_FALLBACK_MODELS",
+            "opencode/deepseek-v4.1-flash-free",
+        ).split(",") if item.strip()
+    )
+    free_fallback = None
+    if os.environ.get("UAT_MODEL_HUB_ENABLE_OPENCODE_FREE_FALLBACK", "false").casefold() == "true":
+        free_fallback = OpenCodeCLIFallback(
+            allowed_models=free_models,
+            agent=os.environ.get("UAT_MODEL_HUB_FREE_FALLBACK_AGENT", "uat-budget-free-fallback"),
+            binary=os.environ.get("UAT_MODEL_HUB_OPENCODE_BIN", "opencode"),
+        )
     catalog, providers, bootstrap_result = bootstrap_catalog(
         persist_path=persist_path)
     router = HubRouter(catalog)
@@ -309,6 +323,8 @@ def main() -> int:  # pragma: no cover - entrypoint only
         transport=openai_chat_transport,
         allow_paid_execution=os.environ.get("UAT_MODEL_HUB_ALLOW_PAID", "false").casefold() == "true",
         budget_ledger=budget_ledger,
+        free_fallback=free_fallback,
+        free_fallback_models=free_models,
     )
     server = ModelHubHTTPServer(gateway, host=args.host, port=args.port, token=token)
     print(
