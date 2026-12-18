@@ -19,7 +19,7 @@ This is the first worker slice for TASK-013. It reuses the Telegram bot's existi
 ## Not implemented / not verified
 
 - GitHub Issues task synchronization and remote claim visibility.
-- Host Adapter integration for write-scoped authorization.
+- Host Adapter integration for write-scoped authorization; the separate local worker instead requires an explicit verified worker_access registry grant.
 - End-to-end task cancellation from Telegram.
 - Verified OpenCode non-interactive permission behavior on the owner's Kali.
 - Service installation, process supervision and reboot recovery on the live host (a unit template is provided but not installed).
