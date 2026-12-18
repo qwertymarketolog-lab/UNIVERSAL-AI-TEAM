@@ -217,7 +217,25 @@
           "yarn test": "allow",
           "cargo test": "allow",
           "go test ./...": "allow",
-          "make test": "allow"
+          "make test": "allow",
+          "python3 -m compileall": "allow",
+          "npm run build": "allow",
+          "npm run lint": "allow",
+          "npm run typecheck": "allow",
+          "pnpm build": "allow",
+          "pnpm lint": "allow",
+          "pnpm typecheck": "allow",
+          "yarn build": "allow",
+          "yarn lint": "allow",
+          "yarn typecheck": "allow",
+          "cargo check": "allow",
+          "cargo clippy": "allow",
+          "go vet ./...": "allow",
+          "ruff check": "allow",
+          "mypy": "allow",
+          "pyright": "allow",
+          "make build": "allow",
+          "make lint": "allow"
         },
         "task": "deny"
       }
