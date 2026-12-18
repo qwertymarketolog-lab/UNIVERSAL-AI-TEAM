@@ -96,9 +96,9 @@ def prepare_task_worktree(project_dir: str, task_id: str,
     if not base_branch:
         raise ValueError("source repository is in detached HEAD state")
 
-    destination_root = Path(worktree_root).expanduser()
-    destination_root.mkdir(parents=True, exist_ok=True)
-    destination_root = destination_root.resolve(strict=True)
+    destination_root = Path(worktree_root).expanduser().resolve(strict=True)
+    if not destination_root.is_dir():
+        raise ValueError("task worktree root is not a directory")
     if not any(destination_root == allowed or allowed in destination_root.parents for allowed in roots):
         raise ValueError("task worktree root is outside UAT_WORKER_ALLOWED_ROOTS")
     target = destination_root / task_id
@@ -398,7 +398,12 @@ class Worker:
                 if self.store.task_status(task["task_id"]) == "CANCEL_REQUESTED":
                     self.store.finish(task["task_id"], self.worker_id, "CANCELLED")
                 else:
-                    self.store.finish(task["task_id"], self.worker_id, "DONE", response=result)
+                    branch_name = subprocess.run(
+                        ["git", "-C", str(workspace), "branch", "--show-current"],
+                        check=True, capture_output=True, text=True, timeout=5,
+                    ).stdout.strip()
+                    report = f"WORKTREE: {workspace}\nBRANCH: {branch_name}\n\n{result}"
+                    self.store.finish(task["task_id"], self.worker_id, "DONE", response=report)
             except subprocess.TimeoutExpired:
                 self.store.retry_or_hold(
                     task["task_id"], self.worker_id, self.max_attempts,
