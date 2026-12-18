@@ -14,7 +14,7 @@ sys.path.insert(0, str(BOT))
 sys.path.insert(0, str(WORKER))
 
 from task_store import TaskStore
-from worker import DEFAULT_MODEL, OpenCodeRunner, Worker, WorkerStore, authorize_project_for_worker, prepare_task_worktree, redact, validate_workspace
+from worker import DEFAULT_MODEL, OpenCodeRunner, Worker, WorkerStore, authorize_project_for_worker, classify_agent_result, prepare_task_worktree, redact, validate_workspace
 
 
 class WorkerTests(unittest.TestCase):
@@ -92,6 +92,13 @@ class WorkerTests(unittest.TestCase):
         )
         with self.assertRaises(ValueError):
             OpenCodeRunner(DEFAULT_MODEL, "lead", 60)
+
+    def test_agent_result_requires_explicit_status(self):
+        self.assertEqual(classify_agent_result("STATUS: DONE\nresult")[0], "DONE")
+        self.assertEqual(classify_agent_result("STATUS: BLOCKED_QUOTA\nquota")[0], "HOLD")
+        self.assertEqual(classify_agent_result("STATUS: FAILED\nfailure")[0], "FAILED")
+        self.assertEqual(classify_agent_result("no status marker")[0], "HOLD")
+        self.assertEqual(classify_agent_result("STATUS: MAYBE\nunknown")[0], "HOLD")
 
     def test_secret_patterns_are_redacted(self):
         raw = "api_key=abc123 secret:xyz Bearer abc.def.ghi ghp_12345678901234567890"
@@ -186,7 +193,7 @@ class WorkerTests(unittest.TestCase):
             def run(self, task, workspace, heartbeat, cancelled):
                 heartbeat()
                 self.assert_workspace = workspace
-                return "verified test result"
+                return "STATUS: DONE\nverified test result"
 
         worktree_root = self.root / "worktrees"
         worktree_root.mkdir()
