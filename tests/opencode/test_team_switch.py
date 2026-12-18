@@ -173,7 +173,7 @@ class BegetNoAutoSwitchToFreeTests(unittest.TestCase):
 
     def test_beget_route_non_auditor_roles_are_beget(self):
         route = build_switch_route(
-            BEGET_PROFILE, "Исправь функцию и добавь тест", profiles=PROFILES,
+            BEGET_PROFILE, "Исправь функцию и добавь тест", profiles=enabled_beget_profiles(),
             routing_config=ROUTING_CONFIG,
             runtime={
                 "beget/gpt-6.2-sol": {"active": True, "price_known": True, "balance_sufficient": True},
