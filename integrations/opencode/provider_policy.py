@@ -18,6 +18,11 @@ Unknown providers, unknown prices, malformed catalogs, stale catalogs, missing
 API keys and unavailable APIs are denied. Model names are never used as proof
 of free pricing.
 
+Scope: this module gates the OpenCode Dispatcher (verified-free OpenCode and
+zero-priced AnyModel only). Paid Beget execution belongs exclusively to the
+Model Hub gateway, where its live catalog, explicit approval and task budget
+are checked. Do not add Beget here: doing so would bypass that execution path.
+
 Secrets:
 - ``ANYMODEL_API_KEY`` is read from the process environment only.
 - The key is never stored in ``repr``, logs, error text or returned diagnostics.
