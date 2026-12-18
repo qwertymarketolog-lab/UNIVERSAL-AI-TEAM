@@ -10,7 +10,7 @@ sys.path.insert(0, str(ROOT / "integrations" / "opencode"))
 
 from model_hub.budget import TaskBudgetLedger
 from model_hub.catalog import AVAILABILITY_ACTIVE, VERIFICATION_VERIFIED, ModelCatalog, ModelEntry
-from model_hub.gateway import BudgetDenied, OpenAICompatibleGateway
+from model_hub.gateway import BudgetDenied, GatewayError, OpenAICompatibleGateway
 from model_hub.providers import ProviderAdapter, ProviderRegistry
 from model_hub.router import HubRouter
 
@@ -83,6 +83,22 @@ class GatewayBudgetTests(unittest.TestCase):
         result = gateway.chat_completions(payload)
         self.assertEqual(called, ["opencode/test-free"])
         self.assertEqual(result["uat_fallback"]["reason"], "task_budget_exhausted")
+
+    def test_provider_quota_exhaustion_releases_reservation_and_uses_free(self):
+        called = []
+        def transport(*_):
+            raise GatewayError("upstream paid quota exhausted", status_code=429,
+                               code="upstream_quota_exhausted")
+        def fallback(payload, model_id):
+            called.append(model_id)
+            return {"choices": [{"message": {"content": "free after quota"}}]}
+        gateway = self.gateway(transport, fallback)
+        result = gateway.chat_completions(self.payload())
+        self.assertEqual(called, ["opencode/test-free"])
+        self.assertEqual(result["uat_fallback"]["reason"], "upstream_quota_exhausted")
+        snapshot = self.ledger.snapshot("task-1")
+        self.assertEqual(snapshot.reserved_rub, 0)
+        self.assertEqual(snapshot.spent_rub, 0)
 
     def test_budget_exhaustion_without_free_executor_fails_closed(self):
         gateway = self.gateway(lambda *_: self.fail("paid transport must not run"))
