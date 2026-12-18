@@ -68,35 +68,15 @@ TMP="$(mktemp "${CONFIG}.uat-free-team.XXXXXX")"
 cleanup() { rm -f "$TMP"; }
 trap cleanup EXIT
 
-# Validate JSON, seven-agent identity, provider presence and expected routes.
-jq -e --argjson required "$REQUIRED_AGENTS" \
-      --argjson expected "$EXPECTED_JSON" '
+# Validate JSON, seven-agent identity and provider presence.
+jq -e --argjson required "$REQUIRED_AGENTS" '
   (.agent | type == "object") and
   ([.agent | keys[]] | sort == ($required | sort)) and
   (.provider | type == "object") and
-  (["beget","anymodel","uatmodelhub"] | all(. as $p | input_filename == input_filename)) and
-  (["beget","anymodel","uatmodelhub"] | all(. as $p | .)) and
-  (["architect","coder","lead","qa"] |
-    all(. as $name |
-      (.agent[$name].model == $expected[$name] or
-       .agent[$name].model == null)))
-' "$CONFIG" >/dev/null 2>&1 || {
-  # Use a second explicit validator for actionable, secret-free diagnostics.
-  jq -e --argjson required "$REQUIRED_AGENTS" '
-    (.agent | type == "object") and
-    ([.agent | keys[]] | sort == ($required | sort)) and
-    (.provider | has("beget") and has("anymodel") and has("uatmodelhub"))
-  ' "$CONFIG" >/dev/null || {
-    echo "ERROR: expected seven agents and all three provider definitions; no changes made." >&2
-    exit 1
-  }
-  for name in architect coder lead qa; do
-    current="$(jq -r --arg n "$name" '.agent[$n].model // "<missing>"' "$CONFIG")"
-    if [[ "$current" != "${EXPECTED[$name]}" && "$current" != "${TARGET[$name]}" ]]; then
-      echo "ERROR: $name route changed since inspection; current=$current. No changes made." >&2
-      exit 1
-    fi
-  done
+  (.provider | has("beget") and has("anymodel") and has("uatmodelhub"))
+' "$CONFIG" >/dev/null || {
+  echo "ERROR: expected seven agents and all three provider definitions; no changes made." >&2
+  exit 1
 }
 
 # Check routes independently; permit already-migrated target values (idempotence).
