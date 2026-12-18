@@ -27,6 +27,8 @@ fallback.
   bot reports that the route preview is unavailable.
 - `/tasks` and `/task_result <id>` use authenticated `UATTaskService` read
   methods.
+- `/worker` reports the latest safe local worker heartbeat metadata from the
+  shared SQLite task database; it never exposes process environments or secrets.
 - SQLite stores task ID, chat/user IDs, project directory, status, prompt,
   response and error. The database directory is created owner-only where
   supported and the database file is set to mode 0600.
@@ -97,6 +99,7 @@ The previous direct-OpenCode variables (`OPENCODE_URL`, `OPENCODE_ENV_FILE`,
 - `/task` — wait for the next message as task text.
 - `/tasks` — list recent tasks in this chat through the authenticated service.
 - `/task_result <task_id>` — retrieve a saved task result/status.
+- `/worker` — show local worker heartbeat and current claimed task.
 - `/new_session [label]` — create a test session via the Host Adapter for the
   selected project; asks for `/project <id>` when none is selected.
 - `/stage_explore`, `/stage_qa`, `/report`, `/evidence`, `/abort` — existing
