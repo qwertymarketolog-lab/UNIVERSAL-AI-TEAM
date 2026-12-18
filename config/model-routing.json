@@ -307,7 +307,7 @@
       "architect": "beget/claude-opus-5.5",
       "coder": "beget/qwen3-coder-next",
       "qa": "beget/glm-5.3",
-      "auditor": "beget/gemini-3.1-pro",
+      "auditor": "opencode/nemotron-3.5-lightning-free",
       "designer": "opencode/mimo-v2.6-flash-free",
       "build": "beget/deepseek-v4.1-flash-1017"
     },
@@ -316,7 +316,7 @@
       "architect": "beget/glm-5.3",
       "coder": "beget/gemini-4-neon",
       "qa": "beget/qwen3-coder-next",
-      "auditor": "beget/claude-sonnet-5.5",
+      "auditor": "opencode/nemotron-3.5-lightning-free",
       "designer": "opencode/mimo-v2.6-flash-free",
       "build": "beget/deepseek-v4.1-flash-1017"
     },
@@ -325,7 +325,7 @@
       "architect": "beget/gemini-3.1-pro",
       "coder": "beget/qwen3-coder-next",
       "qa": "beget/gpt-6.2-astra",
-      "auditor": "beget/claude-opus-5.5",
+      "auditor": "opencode/nemotron-3.5-lightning-free",
       "designer": "opencode/mimo-v2.6-flash-free",
       "build": "beget/deepseek-v4.1-flash-1017"
     },
@@ -334,7 +334,7 @@
       "architect": "beget/claude-opus-5.5",
       "coder": "beget/gpt-6.2-sol",
       "qa": "beget/claude-sonnet-5.5",
-      "auditor": "beget/gemini-3.1-pro",
+      "auditor": "opencode/nemotron-3.5-lightning-free",
       "designer": "beget/claude-haiku-5.5",
       "build": "beget/deepseek-v4.1-flash-1017"
     }
