@@ -57,13 +57,6 @@ ROUTES_JSON="$(jq -cn \
   --arg lead "${TARGET[lead]}" \
   --arg qa "${TARGET[qa]}" \
   '{architect:$architect,coder:$coder,lead:$lead,qa:$qa}')"
-EXPECTED_JSON="$(jq -cn \
-  --arg architect "${EXPECTED[architect]}" \
-  --arg coder "${EXPECTED[coder]}" \
-  --arg lead "${EXPECTED[lead]}" \
-  --arg qa "${EXPECTED[qa]}" \
-  '{architect:$architect,coder:$coder,lead:$lead,qa:$qa}')"
-
 TMP="$(mktemp "${CONFIG}.uat-free-team.XXXXXX")"
 cleanup() { rm -f "$TMP"; }
 trap cleanup EXIT
