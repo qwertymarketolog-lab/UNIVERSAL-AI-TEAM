@@ -37,9 +37,10 @@ fallback.
 
 ## Safety status
 
-- No approved execution backend is configured: `executor=None`,
-  `UATTaskService.create_task()` records `QUEUED`, and no Lead/Coder/Auditor/QA
-  execution runs.
+- The Telegram service itself remains intake-only: `executor=None` and
+  `UATTaskService.create_task()` records `QUEUED`. A separate optional local
+  worker is implemented under `integrations/task-worker/`; it is not installed
+  or enabled by this bot.
 - Registry projects are currently unverified/fail-closed. Existing registry
   records are `registered_unverified` and do not authorize runtime access.
   `HostAdapterPolicy` keeps authorization fail-closed: regular non-`.json`
@@ -50,7 +51,9 @@ fallback.
 - `UAT_EXECUTION_ENABLED` defaults to `false` and is compatibility-only; the
   registry/schema remains authoritative and mutation is denied regardless of
   environment flags.
-- Production execution is not enabled.
+- Production execution is not enabled. The optional worker currently enforces
+  explicit local worktree roots but does not yet consume registry execution
+  authorization; keep it disabled until that policy integration is complete.
 
 ## Runtime configuration
 
@@ -127,8 +130,9 @@ does not dispatch Coder/Auditor/QA sessions or modify files.
 
 ## Limitations and deployment
 
-- Task intake is queue-only; no Lead/Coder/Auditor/QA execution backend is
-  configured.
+- Telegram task intake is queue-only. The optional worker is a separate
+  process and remains disabled until its registry authorization and host setup
+  are verified.
 - Registry projects are currently unverified/fail-closed.
 - Task history is local to the host, not synchronized to GitHub or cloud.
 - No changes are installed on the host by a GitHub branch update. Deployment,
