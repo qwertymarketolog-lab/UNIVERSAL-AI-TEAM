@@ -22,9 +22,9 @@ class MemoryStoreFoundationTests(unittest.TestCase):
         self.temp.cleanup()
 
     def test_migration_is_versioned_and_idempotent(self):
-        self.assertEqual(self.store.schema_version(), 1)
+        self.assertEqual(self.store.schema_version(), 2)
         self.store._initialize()
-        self.assertEqual(self.store.schema_version(), 1)
+        self.assertEqual(self.store.schema_version(), 2)
 
     def test_existing_task_rows_are_preserved(self):
         with sqlite3.connect(self.db) as conn:
