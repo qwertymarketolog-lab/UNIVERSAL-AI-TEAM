@@ -65,6 +65,11 @@ class TaskBudgetLedgerTests(unittest.TestCase):
         with self.assertRaises(BudgetExceeded):
             self.ledger.reserve("task-3", 30, "req-2", 0.01)
 
+    def test_duplicate_request_id_cannot_be_replayed(self):
+        self.ledger.reserve("task-replay", 30, "same-request", 1)
+        with self.assertRaises(BudgetError):
+            self.ledger.reserve("task-replay", 30, "same-request", 1)
+
     def test_limit_cannot_change_mid_task(self):
         self.ledger.reserve("task-4", 60, "req-1", 1)
         with self.assertRaises(BudgetError):
