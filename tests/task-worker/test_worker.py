@@ -28,6 +28,17 @@ class WorkerTests(unittest.TestCase):
         )
         self.store = WorkerStore(self.db)
 
+    def init_repo(self, path: Path, branch: str) -> None:
+        path.mkdir()
+        subprocess.run(["git", "init", "-b", branch, str(path)], check=True,
+                       capture_output=True, timeout=10)
+        subprocess.run(
+            ["git", "-C", str(path), "-c", "user.name=UAT Tests",
+             "-c", "user.email=uat-tests@example.invalid",
+             "commit", "--allow-empty", "-m", "test baseline"],
+            check=True, capture_output=True, timeout=10,
+        )
+
     def test_claim_is_exclusive_between_workers(self):
         first = self.store.claim("worker-a", 90, 2)
         second = self.store.claim("worker-b", 90, 2)
@@ -82,9 +93,7 @@ class WorkerTests(unittest.TestCase):
 
     def test_workspace_must_be_inside_allowed_root_and_non_main_branch(self):
         project = self.root / "project"
-        project.mkdir()
-        subprocess.run(["git", "init", "-b", "worker/test", str(project)], check=True,
-                       capture_output=True, timeout=10)
+        self.init_repo(project, "worker/test")
         self.assertEqual(validate_workspace(str(project), (self.root,)), project.resolve())
         with self.assertRaises(ValueError):
             validate_workspace(str(project), (self.root / "other",))
@@ -92,9 +101,7 @@ class WorkerTests(unittest.TestCase):
 
     def test_task_worktree_is_created_on_dedicated_branch_and_resumed(self):
         project = self.root / "source"
-        project.mkdir()
-        subprocess.run(["git", "init", "-b", "main", str(project)], check=True,
-                       capture_output=True, timeout=10)
+        self.init_repo(project, "main")
         worktrees = self.root / "worktrees"
         worktrees.mkdir()
         first = prepare_task_worktree(str(project), self.task_id, (self.root,), worktrees)
