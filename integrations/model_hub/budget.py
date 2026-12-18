@@ -89,6 +89,8 @@ def estimate_request_cost(
         raise BudgetError("messages_not_serializable") from None
     input_tokens = max(1, input_bytes) + INPUT_OVERHEAD_TOKENS
     output_tokens = payload.get("max_tokens")
+    if output_tokens is None:
+        output_tokens = payload.get("max_completion_tokens")
     if isinstance(output_tokens, bool) or not isinstance(output_tokens, int):
         raise BudgetError("max_tokens_required_for_paid_request")
     if output_tokens < 1 or output_tokens > MAX_OUTPUT_TOKENS:
