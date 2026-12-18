@@ -49,6 +49,24 @@ def pricing_fields(value: Any, path: str = "", depth: int = 0) -> dict[str, Any]
     return found
 
 
+def safe_pricing_value(value: Any, depth: int = 0) -> Any:
+    """Preserve the provider's nested pricing schema without exposing other row fields."""
+    if depth > 6:
+        return "<max-depth>"
+    if value is None or isinstance(value, (bool, int, float)):
+        return value
+    if isinstance(value, str):
+        return value[:256]
+    if isinstance(value, dict):
+        return {
+            str(key)[:100]: safe_pricing_value(child, depth + 1)
+            for key, child in list(value.items())[:100]
+        }
+    if isinstance(value, list):
+        return [safe_pricing_value(child, depth + 1) for child in value[:100]]
+    return f"<unsupported:{type(value).__name__}>"
+
+
 def load_env_file() -> None:
     configured = (
         os.environ.get("UAT_MODEL_HUB_ENV_FILE")
@@ -123,14 +141,15 @@ def main() -> int:
         item: dict[str, Any] = {"id": safe_model_id(row)}
         item["status_fields"] = {k: row[k] for k in STATUS_KEYS if k in row and isinstance(row[k], (str, int, float, bool))}
         item["field_names"] = sorted(str(k) for k in row.keys())
-        item["pricing_fields"] = pricing_fields(row)
+        item["pricing_object"] = safe_pricing_value(row.get("pricing")) if "pricing" in row else None
+        item["pricing_fields"] = pricing_fields(row.get("pricing", {}), "pricing")
         output.append(item)
     print(json.dumps({
         "http_status": status,
         "endpoint": ENDPOINT,
         "model_count": len(output),
         "models": output,
-        "note": "Only sanitized catalog metadata is shown; no inference request was sent."
+        "note": "Only model IDs, status fields, field names and bounded pricing metadata are shown; no inference request was sent."
     }, ensure_ascii=False, indent=2))
     return 0
 
