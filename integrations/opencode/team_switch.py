@@ -17,6 +17,8 @@ Conformance guarantees (enforced here and covered by tests):
 5. A paid (beget) task requires an explicit ``authorize_paid=True`` flag.
 6. Unknown provider, unknown price, unknown availability or insufficient
    balance all deny execution (fail-closed, no retry).
+7. The BEGET profile's paid_models_enabled flag is enforced; a disabled profile
+   cannot produce an allowed paid route even when the caller approves it.
 7. UAT-FREE-5 (levels 1-5) and UAT-BEGET-6 (levels 1-6) have independent level
    definitions stored separately; editing one does not affect the other.
 8. Switching profiles returns independent route objects and never mutates the
