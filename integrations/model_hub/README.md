@@ -30,3 +30,48 @@ curl -s -H "Authorization: Bearer $UAT_MODEL_HUB_TOKEN" \
 ```
 
 Успешный ответ подтверждает только доступность каталога и авторизацию, но не работоспособность генерации.
+
+
+## FREE-only seven-agent OpenCode profile
+
+To switch the seven configured agents away from blocked Beget/AnyModel/Hub model
+catalog entries and onto native OpenCode free-tier routes, run:
+
+```bash
+bash scripts/apply-opencode-free-team-profile.sh
+```
+
+The default is a **dry run**. Review the proposed seven routes and catalog counts.
+Apply only after review:
+
+```bash
+bash scripts/apply-opencode-free-team-profile.sh --apply
+```
+
+The migration:
+- changes only the four reported Beget agent routes: architect, coder, lead and qa;
+- keeps auditor, build and designer routes unchanged;
+- keeps all seven agent definitions, prompts and other settings;
+- empties the declared model lists for Beget, AnyModel and UAT Model Hub so
+  blocked/held catalog entries are no longer offered in the model picker;
+- preserves those provider definitions, endpoints and environment-variable
+  references, including the UAT Model Hub connection for later reactivation;
+- does not change the global model, default agent, paid-execution policy,
+  automatic paid fallback, credentials or tokens.
+
+A timestamped backup is created before applying. Roll back with the exact
+backup path printed by the script:
+
+```bash
+cp -p ~/.config/opencode/opencode.json.backup-free-team-TIMESTAMP \
+  ~/.config/opencode/opencode.json
+```
+
+After applying, fully restart OpenCode manually. This migration does not make
+inference calls. The free-tier model IDs are selected from the owner's reported
+OpenCode catalog; only `opencode/deepseek-v4.1-flash-free` has a confirmed
+successful inference smoke test in the current project evidence. The other
+assigned free routes still require owner-side runtime verification. The
+migration also does not guarantee that all ten native models appear in every
+UI view: OpenCode's runtime/account model availability and picker filtering
+remain separate from the provider catalogs edited here.
