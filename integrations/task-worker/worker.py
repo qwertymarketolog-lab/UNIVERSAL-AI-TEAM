@@ -73,6 +73,63 @@ def validate_workspace(project_dir: str, roots: tuple[Path, ...]) -> Path:
     return root
 
 
+def prepare_task_worktree(project_dir: str, task_id: str,
+                          roots: tuple[Path, ...], worktree_root: str | Path) -> Path:
+    """Create or resume an isolated non-main worktree for one durable task."""
+    if not re.fullmatch(r"uat-[a-f0-9]{12}", task_id):
+        raise ValueError("task ID is not a valid UAT task identifier")
+    source = Path(project_dir).expanduser().resolve(strict=True)
+    if not any(source == allowed or allowed in source.parents for allowed in roots):
+        raise ValueError("source repository is outside UAT_WORKER_ALLOWED_ROOTS")
+    if not source.is_dir():
+        raise ValueError("source repository is not a directory")
+    top = subprocess.run(
+        ["git", "-C", str(source), "rev-parse", "--show-toplevel"],
+        check=True, capture_output=True, text=True, timeout=5,
+    ).stdout.strip()
+    if Path(top).resolve() != source:
+        raise ValueError("task project path must be the Git repository root")
+    base_branch = subprocess.run(
+        ["git", "-C", str(source), "branch", "--show-current"],
+        check=True, capture_output=True, text=True, timeout=5,
+    ).stdout.strip()
+    if not base_branch:
+        raise ValueError("source repository is in detached HEAD state")
+
+    destination_root = Path(worktree_root).expanduser()
+    destination_root.mkdir(parents=True, exist_ok=True)
+    destination_root = destination_root.resolve(strict=True)
+    if not any(destination_root == allowed or allowed in destination_root.parents for allowed in roots):
+        raise ValueError("task worktree root is outside UAT_WORKER_ALLOWED_ROOTS")
+    target = destination_root / task_id
+    expected_branch = "uat-task/" + task_id
+
+    if target.is_symlink():
+        raise ValueError("task worktree path must not be a symlink")
+    if target.exists():
+        workspace = validate_workspace(str(target), roots)
+        actual_branch = subprocess.run(
+            ["git", "-C", str(workspace), "branch", "--show-current"],
+            check=True, capture_output=True, text=True, timeout=5,
+        ).stdout.strip()
+        if actual_branch != expected_branch:
+            raise ValueError("existing task worktree has an unexpected branch")
+        return workspace
+
+    dirty = subprocess.run(
+        ["git", "-C", str(source), "status", "--porcelain"],
+        check=True, capture_output=True, text=True, timeout=5,
+    ).stdout.strip()
+    if dirty:
+        raise ValueError("source repository has local changes; refusing to create task worktree")
+    subprocess.run(
+        ["git", "-C", str(source), "worktree", "add", "-b", expected_branch,
+         str(target), "HEAD"],
+        check=True, capture_output=True, text=True, timeout=30,
+    )
+    return validate_workspace(str(target), roots)
+
+
 class WorkerStore:
     """Atomic SQLite task claims and renewable leases over the existing task DB."""
 
@@ -302,9 +359,10 @@ class OpenCodeRunner:
 
 class Worker:
     def __init__(self, store: WorkerStore, runner: OpenCodeRunner,
-                 roots: tuple[Path, ...], worker_id: str,
+                 roots: tuple[Path, ...], worktree_root: Path, worker_id: str,
                  poll_seconds: int, lease_seconds: int, max_attempts: int):
         self.store, self.runner, self.roots = store, runner, roots
+        self.worktree_root = worktree_root
         self.worker_id = worker_id
         self.poll_seconds, self.lease_seconds = poll_seconds, lease_seconds
         self.max_attempts = max_attempts
@@ -327,7 +385,9 @@ class Worker:
                 if self.store.task_status(task["task_id"]) == "CANCEL_REQUESTED":
                     self.store.finish(task["task_id"], self.worker_id, "CANCELLED")
                     continue
-                workspace = validate_workspace(task["project_dir"], self.roots)
+                workspace = prepare_task_worktree(
+                    task["project_dir"], task["task_id"], self.roots, self.worktree_root
+                )
                 result = self.runner.run(
                     task, workspace,
                     heartbeat=lambda: self.store.heartbeat(
@@ -365,6 +425,10 @@ def main() -> int:
     try:
         db = os.environ.get("TASK_DB_PATH", DEFAULT_DB)
         roots = parse_roots(os.environ.get("UAT_WORKER_ALLOWED_ROOTS", ""))
+        worktree_root = Path(os.environ.get(
+            "UAT_WORKER_WORKTREE_ROOT",
+            str(Path.home() / ".local/share/universal-ai-team/worktrees"),
+        )).expanduser().resolve()
         worker_id = os.environ.get("UAT_WORKER_ID", f"worker-{uuid.uuid4().hex[:12]}")
         model = os.environ.get("UAT_WORKER_MODEL", DEFAULT_MODEL)
         agent = os.environ.get("UAT_WORKER_AGENT", "uat-autonomous-lead")
@@ -378,7 +442,7 @@ def main() -> int:
             raise ValueError("UAT_WORKER_TIMEOUT_SECONDS must be between 30 and 7200")
         worker = Worker(
             WorkerStore(db), OpenCodeRunner(model, agent, timeout),
-            roots, worker_id, poll, lease, retries,
+            roots, worktree_root, worker_id, poll, lease, retries,
         )
         signal.signal(signal.SIGTERM, worker.stop)
         signal.signal(signal.SIGINT, worker.stop)
