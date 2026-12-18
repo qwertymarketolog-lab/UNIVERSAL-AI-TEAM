@@ -24,7 +24,11 @@ from typing import Any
 
 from audit import audit_event
 from project_registry import RegistryError, resolve_project
-from project_security import AccessDenied, assert_session_project
+from project_security import (
+    AccessDenied,
+    assert_session_project,
+    opencode_permission_rules,
+)
 
 HOST = "127.0.0.1"
 PORT = int(os.environ.get("ADAPTER_PORT", "8765"))
@@ -208,6 +212,11 @@ def stage_qa(sid: str) -> dict[str, Any]:
     except (RegistryError, AccessDenied) as exc:
         raise ValueError("Session project is no longer authorized") from exc
     rules = opencode_permission_rules(project)
+    # NOTE: `rules` is computed but not injected into the session.create or
+    # message requests. OpenCode 1.19.6 request shapes are only verified for
+    # title metadata here, and injecting an unverified permission field could
+    # be ignored or rejected. This adapter therefore does NOT claim path-level
+    # rule enforcement; that remains unresolved until runtime verification.
     # OpenCode 1.19.6 session.create accepts title metadata only.
     created = oc("POST", "/session?" + query, {"title": "INDEPENDENT QA " + sid[:16]})
     qa_sid = created.get("id") if isinstance(created, dict) else None
@@ -256,18 +265,174 @@ def evidence(sid: str) -> dict[str, Any]:
 
 def abort(sid: str) -> dict[str, Any]:
     _, record = load_record(sid)
-    stopped = []
+    targets: list[str] = []
     for target in (sid, (record.get("qa") or {}).get("session_id")):
-        if not target:
-            continue
+        if isinstance(target, str) and target and target not in targets:
+            targets.append(target)
+    stopped: list[str] = []
+    failed: list[str] = []
+    failed_errors: dict[str, str] = {}
+    for target in targets:
         try:
             oc("POST", f"/session/{urllib.parse.quote(target)}/abort")
             stopped.append(target)
-        except Exception:
-            pass
-    record["status"] = "abort_requested"
+        except Exception as exc:
+            failed.append(target)
+            # Record only the exception type name; response bodies or error
+            # text may contain sensitive material and must not be persisted.
+            failed_errors[target] = type(exc).__name__
+    if stopped and not failed:
+        record["status"] = "abort_requested"
+    elif stopped:
+        record["status"] = "abort_partial"
+    else:
+        record["status"] = "abort_failed"
+    record["abort_requested_for"] = stopped
+    record["abort_failed_for"] = failed
+    record["abort_failed_errors"] = failed_errors
     _store_session_record(record)
-    return {"session_id": sid, "status": record["status"], "abort_requested_for": stopped}
+    return {
+        "session_id": sid,
+        "status": record["status"],
+        "abort_requested_for": stopped,
+        "abort_failed_for": failed,
+        "abort_failed_errors": failed_errors,
+    }
+
+
+def sanitize_runtime_health(payload: Any) -> dict[str, Any]:
+    """Keep only a safe string version from GET /global/health."""
+    if not isinstance(payload, dict):
+        return {}
+    version = payload.get("version")
+    return {"version": version} if isinstance(version, str) else {}
+
+
+def sanitize_runtime_projects(payload: Any) -> list[dict[str, str]]:
+    """Keep only safe string id/worktree fields from GET /project."""
+    if not isinstance(payload, list):
+        return []
+    items: list[dict[str, str]] = []
+    for entry in payload:
+        if not isinstance(entry, dict):
+            continue
+        sanitized: dict[str, str] = {}
+        for key in ("id", "worktree"):
+            value = entry.get(key)
+            if isinstance(value, str):
+                sanitized[key] = value
+        if sanitized:
+            items.append(sanitized)
+    return items
+
+
+def sanitize_runtime_models(payload: Any) -> dict[str, list[dict[str, Any]]]:
+    """Keep only provider id/name and model status from GET /provider."""
+    if not isinstance(payload, dict):
+        return {"all": []}
+    providers = payload.get("all")
+    if not isinstance(providers, list):
+        return {"all": []}
+    sanitized_providers: list[dict[str, Any]] = []
+    for provider in providers:
+        if not isinstance(provider, dict):
+            continue
+        entry: dict[str, Any] = {}
+        for key in ("id", "name"):
+            value = provider.get(key)
+            if isinstance(value, str):
+                entry[key] = value
+        models = provider.get("models")
+        sanitized_models: dict[str, dict[str, str]] = {}
+        if isinstance(models, dict):
+            for model_id, model in models.items():
+                if not isinstance(model_id, str) or not model_id:
+                    continue
+                model_entry: dict[str, str] = {}
+                if isinstance(model, dict):
+                    status = model.get("status")
+                    if isinstance(status, str):
+                        model_entry["status"] = status
+                sanitized_models[model_id] = model_entry
+        entry["models"] = sanitized_models
+        sanitized_providers.append(entry)
+    return {"all": sanitized_providers}
+
+
+def sanitize_runtime_agents(payload: Any) -> list[dict[str, Any]]:
+    """Keep only safe agent fields and model IDs from GET /agent."""
+    if not isinstance(payload, list):
+        return []
+    items: list[dict[str, Any]] = []
+    for agent in payload:
+        if not isinstance(agent, dict):
+            continue
+        entry: dict[str, Any] = {}
+        for key in ("name", "mode", "description"):
+            value = agent.get(key)
+            if isinstance(value, str):
+                entry[key] = value
+        model = agent.get("model")
+        if isinstance(model, dict):
+            sanitized_model: dict[str, str] = {}
+            for key in ("providerID", "modelID"):
+                value = model.get(key)
+                if isinstance(value, str):
+                    sanitized_model[key] = value
+            entry["model"] = sanitized_model
+        if entry:
+            items.append(entry)
+    return items
+
+
+def sanitize_runtime_sessions(
+    payload: Any, limit: int = 50
+) -> list[dict[str, str]]:
+    """Keep at most `limit` sessions with only safe string id/title fields."""
+    if not isinstance(payload, list) or limit <= 0:
+        return []
+    items: list[dict[str, str]] = []
+    for session in payload:
+        if len(items) >= limit:
+            break
+        if not isinstance(session, dict):
+            continue
+        sanitized: dict[str, str] = {}
+        for key in ("id", "title"):
+            value = session.get(key)
+            if isinstance(value, str):
+                sanitized[key] = value
+        if sanitized:
+            items.append(sanitized)
+    return items
+
+
+def _runtime_get(path: str) -> Any:
+    """Call OpenCode read-only endpoint; collapse errors to a safe failure."""
+    try:
+        return oc("GET", path)
+    except Exception as exc:
+        raise RuntimeError("OpenCode runtime request failed") from exc
+
+
+def runtime_health() -> dict[str, Any]:
+    return sanitize_runtime_health(_runtime_get("/global/health"))
+
+
+def runtime_projects() -> list[dict[str, str]]:
+    return sanitize_runtime_projects(_runtime_get("/project"))
+
+
+def runtime_models() -> dict[str, list[dict[str, Any]]]:
+    return sanitize_runtime_models(_runtime_get("/provider"))
+
+
+def runtime_agents() -> list[dict[str, Any]]:
+    return sanitize_runtime_agents(_runtime_get("/agent"))
+
+
+def runtime_sessions() -> list[dict[str, str]]:
+    return sanitize_runtime_sessions(_runtime_get("/session"))
 
 
 def verify_request(headers: Any, body: bytes) -> bool:
@@ -291,6 +456,29 @@ def verify_request(headers: Any, body: bytes) -> bool:
             return False
         NONCES[nonce] = now + 120
     return True
+
+
+ROUTE_OPERATIONS = {
+    "/sessions": "session.create",
+    "/stage-explore": "session.explore",
+    "/stage-qa": "session.qa",
+    "/report": "session.report",
+    "/evidence": "session.evidence",
+    "/abort": "session.abort",
+    "/runtime-health": "runtime.health",
+    "/runtime-projects": "runtime.projects",
+    "/runtime-models": "runtime.models",
+    "/runtime-agents": "runtime.agents",
+    "/runtime-sessions": "runtime.sessions",
+}
+
+RUNTIME_ROUTES = frozenset({
+    "/runtime-health",
+    "/runtime-projects",
+    "/runtime-models",
+    "/runtime-agents",
+    "/runtime-sessions",
+})
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -338,19 +526,18 @@ class Handler(BaseHTTPRequestHandler):
                 raise ValueError("JSON object required")
             route = self.path.split("?", 1)[0]
             request_id = self.headers.get("X-Adapter-Nonce", "") or None
-            route_operations = {
-                "/sessions": "session.create",
-                "/stage-explore": "session.explore",
-                "/stage-qa": "session.qa",
-                "/report": "session.report",
-                "/evidence": "session.evidence",
-                "/abort": "session.abort",
-            }
+            route_operations = ROUTE_OPERATIONS
             if route not in route_operations:
                 self.send_json(404, {"error": "not_found"})
                 return
-            project_id = str(data.get("project", "")) if route == "/sessions" else None
-            if route != "/sessions":
+            project_id = None
+            if route in RUNTIME_ROUTES:
+                # Read-only runtime diagnostics do not reference a session or
+                # project and their body is never audited or forwarded.
+                project_id = None
+            elif route == "/sessions":
+                project_id = str(data.get("project", ""))
+            else:
                 try:
                     _, existing = load_record(str(data.get("session_id", "")))
                     project_id = existing.get("project")
@@ -370,6 +557,16 @@ class Handler(BaseHTTPRequestHandler):
                     result = report(str(data.get("session_id", "")))
                 elif route == "/evidence":
                     result = evidence(str(data.get("session_id", "")))
+                elif route == "/runtime-health":
+                    result = runtime_health()
+                elif route == "/runtime-projects":
+                    result = runtime_projects()
+                elif route == "/runtime-models":
+                    result = runtime_models()
+                elif route == "/runtime-agents":
+                    result = runtime_agents()
+                elif route == "/runtime-sessions":
+                    result = runtime_sessions()
                 else:
                     result = abort(str(data.get("session_id", "")))
             except Exception as operation_error:

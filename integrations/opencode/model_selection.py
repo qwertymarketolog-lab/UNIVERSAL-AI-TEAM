@@ -9,6 +9,11 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any, Mapping
 
+try:  # Imported by tests with integrations/opencode on sys.path.
+    from provider_policy import admitted_free_candidates
+except ImportError:  # Package-style import fallback.
+    from .provider_policy import admitted_free_candidates
+
 
 class RoutingError(ValueError):
     """Raised when a safe route cannot be established."""
@@ -35,6 +40,10 @@ class TaskClassification:
     name: str
     matched_categories: tuple[str, ...]
     reasons: tuple[str, ...]
+
+    @property
+    def level_name(self) -> str:
+        return self.name
 
 
 def classify_task(
@@ -131,9 +140,15 @@ def select_model(
 ) -> ModelChoice:
     """Choose the first role candidate that is active and policy-eligible.
 
-    Paid models remain denied unless allow_paid=True. That flag alone is not
-    sufficient for production use: the caller must separately enforce explicit
-    per-task owner approval, a budget reservation and current pricing evidence.
+    Admission is delegated to the single canonical gate
+    ``provider_policy.admitted_free_candidates``, so the provider, free-model
+    policy and active-runtime checks are identical to the OpenCode dispatcher
+    and the Telegram router. The caller-supplied ``runtime`` mapping is used
+    only to derive the set of active models and to enforce any required
+    capabilities; ``pricing_status`` is not trusted as proof of free pricing.
+
+    Paid models remain denied. Unknown availability/pricing and paid models
+    are denied by default.
     """
     if level not in range(1, 7):
         raise RoutingError("level must be between 1 and 6")
@@ -141,16 +156,24 @@ def select_model(
     if not isinstance(candidates, list) or not candidates:
         raise RoutingError(f"no model candidates configured for role {role!r}")
 
-    for model_id in candidates:
-        if not isinstance(model_id, str) or "/" not in model_id:
-            continue
+    active_models = {
+        model_id
+        for model_id, status in runtime.items()
+        if isinstance(model_id, str) and isinstance(status, ModelRuntime) and status.active
+    }
+    admitted = admitted_free_candidates(
+        candidates,
+        policy=config,
+        active_models=active_models,
+    )
+
+    for model_id in admitted:
         status = runtime.get(model_id)
-        if status is None or not status.active:
+        if status is None or not isinstance(status, ModelRuntime):
             continue
         if not required_capabilities.issubset(status.capabilities):
             continue
-        if status.pricing_status == "verified_free":
-            return ModelChoice(role, model_id, level, status.pricing_status)
+        return ModelChoice(role, model_id, level, "verified_free")
 
     raise RoutingError(
         f"no eligible active model for role {role!r}; "

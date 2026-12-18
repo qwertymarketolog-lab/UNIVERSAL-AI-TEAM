@@ -1,0 +1,70 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  // Провайдер UAT Model Hub — OpenAI-compatible gateway поверх единого каталога.
+  // Gateway отдаёт ВСЕ модели единого каталога через GET /v1/models (46 = 11
+  // OpenCode free + 32 Beget chat + 3 AnyModel). Блок `models` ниже — лишь
+  // декларация видимости в OpenCode; он дублирует каноничный source-of-truth
+  // `registry/catalog-seed.json`. Наличие модели здесь НЕ означает доступность
+  // или разрешение на inference: gateway и provider_policy отсекают всё, что не
+  // подтверждено free/verified (fail-closed).
+  "provider": {
+    "uatmodelhub": {
+      "npm": "@ai-sdk/openai-compatible",
+      "name": "UAT Model Hub",
+      "options": {
+        "baseURL": "http://127.0.0.1:8787/v1",
+        "apiKey": "{env:UAT_MODEL_HUB_TOKEN}"
+      },
+      "models": {
+        "opencode/big-pickle": { "name": "UAT Hub · opencode/big-pickle" },
+        "opencode/deepseek-v4.1-flash-free": { "name": "UAT Hub · opencode/deepseek-v4.1-flash-free" },
+        "opencode/flint-v1.1-free": { "name": "UAT Hub · opencode/flint-v1.1-free" },
+        "opencode/hy4-flash-free": { "name": "UAT Hub · opencode/hy4-flash-free" },
+        "opencode/iceman-free": { "name": "UAT Hub · opencode/iceman-free" },
+        "opencode/mimo-v2.6-flash-free": { "name": "UAT Hub · opencode/mimo-v2.6-flash-free" },
+        "opencode/muse-ember-1.1-free": { "name": "UAT Hub · opencode/muse-ember-1.1-free" },
+        "opencode/nemotron-3.5-lightning-free": { "name": "UAT Hub · opencode/nemotron-3.5-lightning-free" },
+        "opencode/nemotron-3.5-super-vl-free": { "name": "UAT Hub · opencode/nemotron-3.5-super-vl-free" },
+        "opencode/subq-savant-1.4-free": { "name": "UAT Hub · opencode/subq-savant-1.4-free" },
+        "opencode/tidepool-alpha-free": { "name": "UAT Hub · opencode/tidepool-alpha-free" },
+
+        "beget/claude-fable-5.1": { "name": "UAT Hub · beget/claude-fable-5.1" },
+        "beget/claude-haiku-5.5": { "name": "UAT Hub · beget/claude-haiku-5.5" },
+        "beget/claude-opus-5": { "name": "UAT Hub · beget/claude-opus-5" },
+        "beget/claude-opus-5.5": { "name": "UAT Hub · beget/claude-opus-5.5" },
+        "beget/claude-sonnet-5": { "name": "UAT Hub · beget/claude-sonnet-5" },
+        "beget/claude-sonnet-5.5": { "name": "UAT Hub · beget/claude-sonnet-5.5" },
+        "beget/deepseek-v4-pro-0813": { "name": "UAT Hub · beget/deepseek-v4-pro-0813" },
+        "beget/deepseek-v4.1-flash-1017": { "name": "UAT Hub · beget/deepseek-v4.1-flash-1017" },
+        "beget/gemini-3.1-flash-lite": { "name": "UAT Hub · beget/gemini-3.1-flash-lite" },
+        "beget/gemini-3.1-pro": { "name": "UAT Hub · beget/gemini-3.1-pro" },
+        "beget/gemini-3.5-flash-lite": { "name": "UAT Hub · beget/gemini-3.5-flash-lite" },
+        "beget/gemini-3.8-flash": { "name": "UAT Hub · beget/gemini-3.8-flash" },
+        "beget/gemini-4-hydrogen": { "name": "UAT Hub · beget/gemini-4-hydrogen" },
+        "beget/gemini-4-neon": { "name": "UAT Hub · beget/gemini-4-neon" },
+        "beget/glm-5.2": { "name": "UAT Hub · beget/glm-5.2" },
+        "beget/glm-5.3": { "name": "UAT Hub · beget/glm-5.3" },
+        "beget/glm-5.3-flash": { "name": "UAT Hub · beget/glm-5.3-flash" },
+        "beget/gpt-6-astra": { "name": "UAT Hub · beget/gpt-6-astra" },
+        "beget/gpt-6-luna": { "name": "UAT Hub · beget/gpt-6-luna" },
+        "beget/gpt-6.1-sol": { "name": "UAT Hub · beget/gpt-6.1-sol" },
+        "beget/gpt-6.2-astra": { "name": "UAT Hub · beget/gpt-6.2-astra" },
+        "beget/gpt-6.2-sol": { "name": "UAT Hub · beget/gpt-6.2-sol" },
+        "beget/grok-4.20": { "name": "UAT Hub · beget/grok-4.20" },
+        "beget/grok-4.7": { "name": "UAT Hub · beget/grok-4.7" },
+        "beget/kimi-k2.6": { "name": "UAT Hub · beget/kimi-k2.6" },
+        "beget/kimi-k3": { "name": "UAT Hub · beget/kimi-k3" },
+        "beget/llama-4-maverick": { "name": "UAT Hub · beget/llama-4-maverick" },
+        "beget/minimax-m3": { "name": "UAT Hub · beget/minimax-m3" },
+        "beget/qwen-3.7-max": { "name": "UAT Hub · beget/qwen-3.7-max" },
+        "beget/qwen3-coder-next": { "name": "UAT Hub · beget/qwen3-coder-next" },
+        "beget/qwen3.8-max": { "name": "UAT Hub · beget/qwen3.8-max" },
+        "beget/qwen4-max": { "name": "UAT Hub · beget/qwen4-max" },
+
+        "anymodel/am/nemotron-3.5-lightning-30b-a3b": { "name": "UAT Hub · anymodel/am/nemotron-3.5-lightning-30b-a3b" },
+        "anymodel/am/nemotron-3-ultra-550b-a55b": { "name": "UAT Hub · anymodel/am/nemotron-3-ultra-550b-a55b" },
+        "anymodel/am/laguna-xs-2.1": { "name": "UAT Hub · anymodel/am/laguna-xs-2.1" }
+      }
+    }
+  }
+}

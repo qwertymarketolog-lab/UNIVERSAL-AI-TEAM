@@ -18,6 +18,7 @@
       "beget/claude-opus-5.5"
     ],
     "architect": [
+      "anymodel/am/nemotron-3-ultra-550b-a55b",
       "opencode/deepseek-v4.1-flash-free",
       "beget/claude-opus-5.5",
       "beget/gemini-4-neon"
@@ -36,6 +37,7 @@
       "beget/claude-opus-5.5"
     ],
     "qa": [
+      "anymodel/am/nemotron-3.5-lightning-30b-a3b",
       "opencode/nemotron-3.5-lightning-free",
       "opencode/flint-v1.1-free",
       "beget/gemini-4-hydrogen",
@@ -67,6 +69,7 @@
       "beget/gpt-6.2-sol"
     ],
     "analyst": [
+      "anymodel/am/laguna-xs-2.1",
       "opencode/subq-savant-1.4-free",
       "beget/gemini-4-neon",
       "beget/gpt-6.2-astra"
@@ -239,5 +242,101 @@
     "runtime_active_required": true,
     "lead_target_model": "beget/gpt-6.2-sol",
     "lead_target_status": "DECLARED_NOT_RUNTIME_VERIFIED_AND_NOT_AUTHORIZED_FOR_PAID_INFERENCE"
+  },
+  "provider_policy": {
+    "allowed_providers": [
+      "opencode",
+      "anymodel"
+    ],
+    "unknown_provider": "DENY",
+    "anymodel": {
+      "trusted_endpoint": "https://anymodel.org/v1",
+      "max_catalog_age_seconds": 900,
+      "billing_unit": "per_1m_tokens",
+      "require_zero_input_coefficient": true,
+      "require_zero_output_coefficient": true,
+      "require_active_catalog_entry": true,
+      "require_runtime_active": true,
+      "api_key_env": "ANYMODEL_API_KEY",
+      "inference_verified_models": [
+        "am/nemotron-3.5-lightning-30b-a3b"
+      ],
+      "inference_verification_note": "Only confirmed via live OpenCode smoke test. Ultra and Laguna remain unverified/ineligible until independently confirmed.",
+      "automatic_router_forbidden": true,
+      "paid_fallback": false
+    }
+  },
+  "budget": {
+    "status": "DECLARATIVE_SCHEMA_ONLY_NOT_ENFORCED",
+    "runtime_enforcement_wired": false,
+    "per_call_limit": null,
+    "per_task_limit": null,
+    "per_team_limit": null,
+    "warn_threshold_ratio": 0.7,
+    "stop_threshold_ratio": 1.0,
+    "actual_cost": null,
+    "provider": null,
+    "model": null,
+    "role": null,
+    "fallback_reason": null,
+    "attempt_id": null,
+    "timestamp": null,
+    "result": null
+  },
+  "team_profiles": {
+    "FREE": {
+      "lead": "opencode/deepseek-v4.1-flash-free",
+      "architect": "opencode/deepseek-v4.1-flash-free",
+      "coder": "opencode/deepseek-v4.1-flash-free",
+      "qa": "opencode/deepseek-v4.1-flash-free",
+      "auditor": "opencode/nemotron-3.5-lightning-free",
+      "designer": "opencode/mimo-v2.6-flash-free",
+      "build": "opencode/deepseek-v4.1-flash-free"
+    },
+    "ECONOMY": {
+      "lead": "beget/deepseek-v4-pro-0813",
+      "architect": "beget/glm-5.3",
+      "coder": "beget/qwen3-coder-next",
+      "qa": "beget/glm-5.3",
+      "auditor": "opencode/nemotron-3.5-lightning-free",
+      "designer": "opencode/mimo-v2.6-flash-free",
+      "build": "beget/deepseek-v4.1-flash-1017"
+    },
+    "ARCHITECT": {
+      "lead": "beget/claude-sonnet-5.5",
+      "architect": "beget/claude-opus-5.5",
+      "coder": "beget/qwen3-coder-next",
+      "qa": "beget/glm-5.3",
+      "auditor": "beget/gemini-3.1-pro",
+      "designer": "opencode/mimo-v2.6-flash-free",
+      "build": "beget/deepseek-v4.1-flash-1017"
+    },
+    "DEVELOPER": {
+      "lead": "beget/deepseek-v4-pro-0813",
+      "architect": "beget/glm-5.3",
+      "coder": "beget/gemini-4-neon",
+      "qa": "beget/qwen3-coder-next",
+      "auditor": "beget/claude-sonnet-5.5",
+      "designer": "opencode/mimo-v2.6-flash-free",
+      "build": "beget/deepseek-v4.1-flash-1017"
+    },
+    "QA": {
+      "lead": "beget/glm-5.3",
+      "architect": "beget/gemini-3.1-pro",
+      "coder": "beget/qwen3-coder-next",
+      "qa": "beget/gpt-6.2-astra",
+      "auditor": "beget/claude-opus-5.5",
+      "designer": "opencode/mimo-v2.6-flash-free",
+      "build": "beget/deepseek-v4.1-flash-1017"
+    },
+    "PREMIUM": {
+      "lead": "beget/gpt-6-astra",
+      "architect": "beget/claude-opus-5.5",
+      "coder": "beget/gpt-6.2-sol",
+      "qa": "beget/claude-sonnet-5.5",
+      "auditor": "beget/gemini-3.1-pro",
+      "designer": "beget/claude-haiku-5.5",
+      "build": "beget/deepseek-v4.1-flash-1017"
+    }
   }
 }

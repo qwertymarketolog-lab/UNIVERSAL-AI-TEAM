@@ -1,16 +1,45 @@
 """Deterministic, fail-closed team/model router for Telegram task intake.
 
-The router only recommends models returned as active by the local OpenCode
-provider API. Paid Beget models remain disabled until an explicit budget
-switch is configured by the owner. This module does not execute tools.
+The router only recommends models admitted by the single canonical gate
+``provider_policy.admitted_free_candidates`` (the same gate used by the
+OpenCode dispatcher). Paid Beget models remain disabled until an explicit
+budget switch is configured by the owner. This module does not execute tools.
 """
 from __future__ import annotations
 
+import importlib.util
 import json
+import sys
 from pathlib import Path
 from typing import Any
 
 DEFAULT_POLICY = Path(__file__).resolve().parents[2] / "config" / "model-routing.json"
+PROVIDER_POLICY_PATH = (
+    Path(__file__).resolve().parents[1] / "opencode" / "provider_policy.py"
+)
+
+_PROVIDER_POLICY_MODULE: Any = None
+
+
+def _load_provider_policy() -> Any:
+    """Load provider_policy.py by path (no dependency on sys.path)."""
+    global _PROVIDER_POLICY_MODULE
+    if _PROVIDER_POLICY_MODULE is not None:
+        return _PROVIDER_POLICY_MODULE
+    spec = importlib.util.spec_from_file_location(
+        "_uat_router_provider_policy", PROVIDER_POLICY_PATH
+    )
+    if spec is None or spec.loader is None:
+        raise RoutingError("Не удалось загрузить provider_policy.py.")
+    module = importlib.util.module_from_spec(spec)
+    sys.modules["_uat_router_provider_policy"] = module
+    try:
+        spec.loader.exec_module(module)
+    except Exception:
+        sys.modules.pop("_uat_router_provider_policy", None)
+        raise RoutingError("Не удалось загрузить provider_policy.py.") from None
+    _PROVIDER_POLICY_MODULE = module
+    return module
 
 
 class RoutingError(ValueError):
@@ -103,13 +132,13 @@ def build_route(prompt: str, provider_data: Any, policy: dict[str, Any] | None =
     assignments = []
     for role in roles:
         candidates = policy.get("role_candidates", {}).get(role, [])
-        eligible = []
-        for candidate in candidates:
-            provider = candidate.split("/", 1)[0] if "/" in candidate else ""
-            if provider == "beget" and not paid_enabled:
-                continue
-            if candidate in available:
-                eligible.append(candidate)
+        # Single canonical admission gate (shared with the OpenCode dispatcher).
+        # Unknown providers/prices and paid models are denied consistently.
+        eligible = _load_provider_policy().admitted_free_candidates(
+            candidates,
+            policy=policy,
+            active_models=available,
+        )
         assignments.append({
             "role": role,
             "label": policy.get("role_labels_ru", {}).get(role, role),

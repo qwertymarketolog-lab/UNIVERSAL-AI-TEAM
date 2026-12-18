@@ -1,0 +1,82 @@
+{
+  "version": 1,
+  "status": "PROPOSED_DECLARATIVE_ONLY_NOT_RUNTIME_ENFORCED",
+  "language": "ru",
+  "default_profile": "UAT-FREE-5",
+  "switch_commands": {
+    "/uat-free": "UAT-FREE-5",
+    "uat-free": "UAT-FREE-5",
+    "/uat-beget": "UAT-BEGET-6",
+    "uat-beget": "UAT-BEGET-6"
+  },
+  "profiles": {
+    "UAT-FREE-5": {
+      "kind": "FREE",
+      "description": "Бесплатная команда из пяти уровней (L1-L5). Только подтверждённо бесплатные модели; критический уровень L6 не исполняется и требует явного переключения на UAT-BEGET-6 или решения владельца.",
+      "max_level": 5,
+      "beget_allowed": false,
+      "paid_models_enabled": false,
+      "automatic_paid_fallback": false,
+      "auto_switch_to_beget_forbidden": true,
+      "unknown_provider": "DENY",
+      "unknown_pricing": "DENY",
+      "paid_model_action": "DENY",
+      "auditor": "opencode/nemotron-3.5-lightning-free",
+      "auditor_policy": "always_free",
+      "levels": {
+        "1": ["lead", "coder"],
+        "2": ["lead", "coder", "qa"],
+        "3": ["lead", "architect", "coder", "qa", "auditor"],
+        "4": ["lead", "architect", "coder", "qa", "auditor", "security"],
+        "5": ["lead", "architect", "project_manager", "researcher", "analyst", "coder", "qa", "security", "auditor"]
+      },
+      "role_models": {
+        "lead": "opencode/deepseek-v4.1-flash-free",
+        "architect": "opencode/nemotron-3.5-lightning-free",
+        "coder": "opencode/deepseek-v4.1-flash-free",
+        "qa": "opencode/nemotron-3.5-lightning-free",
+        "auditor": "opencode/nemotron-3.5-lightning-free",
+        "security": "opencode/nemotron-3.5-lightning-free",
+        "researcher": "opencode/subq-savant-1.4-free",
+        "analyst": "opencode/subq-savant-1.4-free",
+        "project_manager": "opencode/deepseek-v4.1-flash-free"
+      }
+    },
+    "UAT-BEGET-6": {
+      "kind": "BEGET",
+      "description": "Команда Beget из шести уровней (L1-L6) с платными моделями. Платные задачи требуют явного выбора пользователя; Auditor остаётся на бесплатном Nemotron.",
+      "max_level": 6,
+      "beget_allowed": true,
+      "paid_models_enabled": true,
+      "paid_requires_explicit_approval": true,
+      "automatic_paid_fallback": false,
+      "auto_switch_to_free_forbidden": true,
+      "require_availability_and_price_check": true,
+      "insufficient_balance_action": "ERROR_NO_RETRY",
+      "unknown_provider": "DENY",
+      "unknown_pricing": "DENY",
+      "auditor": "opencode/nemotron-3.5-lightning-free",
+      "auditor_policy": "always_free",
+      "levels": {
+        "1": ["lead", "coder"],
+        "2": ["lead", "coder", "qa"],
+        "3": ["lead", "architect", "coder", "qa", "auditor"],
+        "4": ["lead", "architect", "coder", "qa", "auditor", "security"],
+        "5": ["lead", "architect", "project_manager", "researcher", "analyst", "coder", "qa", "security", "auditor"],
+        "6": ["lead", "architect", "devops", "security", "coder", "qa", "auditor", "project_manager"]
+      },
+      "role_models": {
+        "lead": "beget/gpt-6.2-sol",
+        "architect": "beget/deepseek-v4-pro-0813",
+        "coder": "beget/qwen3-coder-next",
+        "qa": "beget/glm-5.3",
+        "auditor": "opencode/nemotron-3.5-lightning-free",
+        "security": "beget/gpt-6.2-sol",
+        "devops": "beget/glm-5.3",
+        "project_manager": "beget/gpt-6.2-sol",
+        "researcher": "beget/glm-5.3",
+        "analyst": "beget/glm-5.3"
+      }
+    }
+  }
+}

@@ -103,9 +103,16 @@ class HybridSystemIntegrationTests(unittest.TestCase):
         self.assertNotIn("beget/gpt-6.2-sol", [x["model_id"] for x in plan["roles"]])
 
     def test_unknown_pricing_is_not_treated_as_free(self):
-        runtime = runtime_free_only()
-        first = CONFIG["role_candidates"]["lead"][0]
-        runtime[first] = ModelRuntime(active=True, pricing_status="unknown")
+        # A non--free model is denied even if the caller labels it verified_free:
+        # the canonical gate derives free-ness from the model ID, not the
+        # caller's pricing_status attestation. Make the only active lead model
+        # a non--free one so selection must fail closed.
+        runtime = {
+            "opencode/big-pickle": ModelRuntime(
+                active=True, pricing_status="verified_free",
+                capabilities=frozenset({"text", "tools"}),
+            )
+        }
         with self.assertRaises(RoutingError):
             build_team_route("Сделай краткое резюме", CONFIG, runtime)
 

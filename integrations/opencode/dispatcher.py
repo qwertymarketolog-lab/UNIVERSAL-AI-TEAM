@@ -24,14 +24,47 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Callable
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 ROUTER_PATH = REPO_ROOT / "integrations" / "telegram-bot" / "router.py"
 POLICY_PATH = REPO_ROOT / "config" / "model-routing.json"
+PROVIDER_POLICY_PATH = Path(__file__).resolve().with_name("provider_policy.py")
 
 _ROUTER_MODULE: Any = None
+_PROVIDER_POLICY_MODULE: Any = None
+
+
+def _load_provider_policy() -> Any:
+    """Загрузить provider_policy.py по пути (без зависимости от sys.path)."""
+    global _PROVIDER_POLICY_MODULE
+    existing = sys.modules.get("provider_policy")
+    if existing is not None:
+        try:
+            existing_file = Path(getattr(existing, "__file__", "")).resolve()
+        except (OSError, ValueError, TypeError):
+            existing_file = None
+        if existing_file == PROVIDER_POLICY_PATH.resolve():
+            _PROVIDER_POLICY_MODULE = existing
+            return existing
+    if _PROVIDER_POLICY_MODULE is not None:
+        return _PROVIDER_POLICY_MODULE
+    spec = importlib.util.spec_from_file_location(
+        "_uat_provider_policy", PROVIDER_POLICY_PATH
+    )
+    if spec is None or spec.loader is None:
+        raise ConfigurationError("Не удалось загрузить provider_policy.py.")
+    module = importlib.util.module_from_spec(spec)
+    sys.modules["_uat_provider_policy"] = module
+    try:
+        spec.loader.exec_module(module)
+    except Exception:
+        sys.modules.pop("_uat_provider_policy", None)
+        raise ConfigurationError("Не удалось загрузить provider_policy.py.") from None
+    _PROVIDER_POLICY_MODULE = module
+    return module
 
 
 def _load_router() -> Any:
@@ -68,6 +101,14 @@ class APIError(DispatcherError):
 class DispatchTimeout(DispatcherError):
     """Истёк срок ожидания выполнения задачи или ответа сессии."""
 
+
+class InvocationPolicyError(DispatcherError):
+    """Нарушение invocation-time политики модели/агента или runtime-данных."""
+
+
+ALLOWED_PROVIDER = "opencode"
+SUPPORTED_PROVIDERS = frozenset({"opencode", "anymodel"})
+MAX_ROLE_ATTEMPTS = 3
 
 MANDATORY_ROLES = ("lead", "qa", "auditor")
 REVIEW_ROLES = ("qa", "auditor")
@@ -130,35 +171,18 @@ ROLE_LABELS = {
 
 
 def guaranteed_free_model(model_id: str, policy: dict[str, Any]) -> bool:
-    """Вернуть True только для гарантированно бесплатной модели 'provider/model'.
+    """Вернуть True только для гарантированно бесплатной модели opencode.
 
-    При наличии policy['free_models'] учитываются только полные записи
-    'provider/model'; иначе разрешены только модели opencode с суффиксом -free.
+    Провайдер обязан быть opencode; при наличии policy['free_models'] учитываются
+    только полные записи 'provider/model' из политики, иначе разрешены только
+    модели opencode с суффиксом -free. Единая реализация находится в
+    provider_policy.py, чтобы plan/validate/invocation не расходились.
     """
-    if not isinstance(model_id, str) or "/" not in model_id:
+    try:
+        provider_policy = _load_provider_policy()
+    except Exception:
         return False
-    provider, model = model_id.split("/", 1)
-    provider = provider.strip()
-    model = model.strip()
-    if not provider or not model:
-        return False
-    if provider.casefold() == "beget":
-        return False
-    free_models = policy.get("free_models") if isinstance(policy, dict) else None
-    if isinstance(free_models, list):
-        entries = {
-            item.strip().casefold()
-            for item in free_models
-            if isinstance(item, str)
-            and "/" in item
-            and item.split("/", 1)[0].strip()
-            and item.split("/", 1)[1].strip()
-        }
-        return model_id.strip().casefold() in entries
-    return (
-        provider.casefold() == "opencode"
-        and model.casefold().endswith("-free")
-    )
+    return provider_policy.is_opencode_verified_free(model_id, policy)
 
 
 def parse_model_id(model_id: str) -> tuple[str, str]:
@@ -171,6 +195,157 @@ def parse_model_id(model_id: str) -> tuple[str, str]:
     if not provider or not model:
         raise ConfigurationError("Некорректный ID модели OpenCode: пустой provider или model.")
     return provider, model
+
+
+def _is_opencode_free_model(model_id: Any, policy: dict[str, Any]) -> bool:
+    """True только для полного opencode/model и guaranteed_free_model."""
+    try:
+        provider_id, _ = parse_model_id(model_id if isinstance(model_id, str) else "")
+    except ConfigurationError:
+        return False
+    if provider_id != ALLOWED_PROVIDER:
+        return False
+    return guaranteed_free_model(model_id, policy)
+
+
+def _anymodel_settings(policy: dict[str, Any]) -> dict[str, Any]:
+    """Безопасные настройки AnyModel из политики (без секретов)."""
+    try:
+        return _load_provider_policy().anymodel_policy_settings(policy)
+    except Exception:
+        return {
+            "trusted_endpoint": "https://anymodel.org/v1",
+            "max_catalog_age_seconds": 900,
+            "billing_unit": None,
+            "api_key_env": "ANYMODEL_API_KEY",
+        }
+
+
+def plan_contains_anymodel(plan: Any) -> bool:
+    """True, если план содержит READY-назначение с провайдером anymodel."""
+    if not isinstance(plan, dict):
+        return False
+    roles = plan.get("roles")
+    if not isinstance(roles, list):
+        return False
+    for item in roles:
+        if not isinstance(item, dict) or item.get("status") != "READY":
+            continue
+        model = item.get("model")
+        if isinstance(model, str) and model.strip().casefold().startswith(
+            "anymodel/"
+        ):
+            return True
+    return False
+
+
+def _admission_decision(
+    model_id: Any,
+    *,
+    policy: dict[str, Any],
+    active_models: Any = None,
+    catalog: Any = None,
+    catalog_error: str | None = None,
+    now: datetime | None = None,
+) -> Any:
+    """Единая provider/price-проверка (fail-closed)."""
+    try:
+        provider_policy = _load_provider_policy()
+        settings = provider_policy.anymodel_policy_settings(policy)
+        return provider_policy.evaluate_admission(
+            model_id,
+            policy=policy,
+            active_models=active_models,
+            catalog=catalog,
+            catalog_error=catalog_error,
+            now=now,
+            max_age_seconds=settings["max_catalog_age_seconds"],
+        )
+    except Exception:
+        return None
+
+
+def _model_is_admissible(
+    model_id: Any,
+    *,
+    policy: dict[str, Any],
+    active_models: Any = None,
+    catalog: Any = None,
+    catalog_error: str | None = None,
+    now: datetime | None = None,
+) -> bool:
+    decision = _admission_decision(
+        model_id,
+        policy=policy,
+        active_models=active_models,
+        catalog=catalog,
+        catalog_error=catalog_error,
+        now=now,
+    )
+    return bool(decision is not None and decision.allowed)
+
+
+def _extract_active_models_strict(providers_data: Any) -> set[str]:
+    """Строго разобрать GET /provider; malformed runtime => InvocationPolicyError."""
+    if not isinstance(providers_data, dict):
+        raise InvocationPolicyError(
+            "Runtime GET /provider: некорректные данные (ожидается объект)."
+        )
+    providers = providers_data.get("all")
+    if not isinstance(providers, list):
+        raise InvocationPolicyError(
+            "Runtime GET /provider: некорректные данные (поле all должно быть списком)."
+        )
+    active: set[str] = set()
+    for provider in providers:
+        if not isinstance(provider, dict):
+            raise InvocationPolicyError("Runtime GET /provider: некорректная запись провайдера.")
+        provider_id = provider.get("id")
+        if not isinstance(provider_id, str) or not provider_id.strip():
+            raise InvocationPolicyError("Runtime GET /provider: некорректный id провайдера.")
+        models = provider.get("models")
+        if not isinstance(models, dict):
+            raise InvocationPolicyError("Runtime GET /provider: некорректный список моделей.")
+        for model_id, metadata in models.items():
+            if (
+                not isinstance(model_id, str)
+                or not model_id.strip()
+                or not isinstance(metadata, dict)
+            ):
+                raise InvocationPolicyError("Runtime GET /provider: некорректная запись модели.")
+            status = metadata.get("status")
+            if status is not None and not isinstance(status, str):
+                raise InvocationPolicyError("Runtime GET /provider: некорректный статус модели.")
+            if status == "active":
+                active.add(f"{provider_id.strip()}/{model_id.strip()}")
+    return active
+
+
+def _extract_agent_names_strict(agents_data: Any) -> set[str]:
+    """Строго разобрать GET /agent; malformed runtime => InvocationPolicyError."""
+    if not isinstance(agents_data, (list, tuple)):
+        raise InvocationPolicyError(
+            "Runtime GET /agent: некорректные данные (ожидается список)."
+        )
+    names: set[str] = set()
+    for item in agents_data:
+        if isinstance(item, str):
+            value = item.strip()
+            if not value:
+                raise InvocationPolicyError("Runtime GET /agent: пустое имя агента.")
+            names.add(value.casefold())
+        elif isinstance(item, dict):
+            found = False
+            for key in ("name", "id"):
+                value = item.get(key)
+                if isinstance(value, str) and value.strip():
+                    names.add(value.strip().casefold())
+                    found = True
+            if not found:
+                raise InvocationPolicyError("Runtime GET /agent: некорректная запись агента.")
+        else:
+            raise InvocationPolicyError("Runtime GET /agent: некорректная запись агента.")
+    return names
 
 
 def extract_agent_names(agents_data: Any) -> set[str]:
@@ -671,8 +846,18 @@ def build_plan(
     agents_data: Any,
     policy: dict[str, Any] | None = None,
     requested_level: int | None = None,
+    *,
+    anymodel_catalog: Any = None,
+    anymodel_catalog_error: str | None = None,
+    now: datetime | None = None,
 ) -> dict[str, Any]:
-    """Построить детерминированный план без создания сессий."""
+    """Построить детерминированный план без создания сессий.
+
+    AnyModel-кандидаты допускаются только при наличии свежего каталога с
+    нулевыми коэффициентами и активной runtime-модели. Если каталог не
+    передан/недоступен, AnyModel-кандидаты просто не выбираются; OpenCode
+    free-маршрутизация продолжает работать.
+    """
     router = _load_router()
     if not policy:
         try:
@@ -738,6 +923,8 @@ def build_plan(
             "model": None,
             "provider_id": None,
             "model_id": None,
+            "pricing_status": None,
+            "admission_reason": None,
             "status": "SKIPPED_NO_FREE_MODEL",
         }
         if not isinstance(agent, str) or not agent or agent.casefold() not in agent_names:
@@ -748,11 +935,21 @@ def build_plan(
         if not isinstance(candidates, list):
             candidates = []
         selected: str | None = None
+        selected_decision: Any = None
         for candidate in candidates:
             if not isinstance(candidate, str):
                 continue
-            if candidate in active and guaranteed_free_model(candidate, policy):
+            decision = _admission_decision(
+                candidate,
+                policy=policy,
+                active_models=active,
+                catalog=anymodel_catalog,
+                catalog_error=anymodel_catalog_error,
+                now=now,
+            )
+            if decision is not None and decision.allowed:
                 selected = candidate
+                selected_decision = decision
                 break
         if selected is not None:
             try:
@@ -765,6 +962,9 @@ def build_plan(
                 assignment["model_id"] = model_part
                 assignment["model"] = f"{provider_id}/{model_part}"
                 assignment["status"] = "READY"
+                if selected_decision is not None:
+                    assignment["pricing_status"] = selected_decision.pricing_status
+                    assignment["admission_reason"] = selected_decision.reason
         assignments.append(assignment)
 
     skipped = [item["role"] for item in assignments if item["status"] != "READY"]
@@ -1071,10 +1271,29 @@ def build_lead_synthesis_prompt(
 def validate_plan(
     plan: Any,
     policy: dict[str, Any] | None = None,
+    *,
+    anymodel_catalog: Any = None,
+    anymodel_catalog_error: str | None = None,
+    anymodel_catalog_provider: Callable[[], Any] | None = None,
+    now: datetime | None = None,
 ) -> dict[str, Any]:
-    """Провалидировать структуру плана перед исполнением (fail-closed)."""
+    """Провалидировать структуру плана перед исполнением (fail-closed).
+
+    Для AnyModel-назначений обязателен свежий каталог доверенного endpoint с
+    нулевыми коэффициентами. Без каталога AnyModel-план отклоняется.
+    """
     if not isinstance(plan, dict):
         raise ConfigurationError("План должен быть словарём.")
+    if (
+        plan_contains_anymodel(plan)
+        and anymodel_catalog is None
+        and callable(anymodel_catalog_provider)
+    ):
+        try:
+            anymodel_catalog, anymodel_catalog_error = anymodel_catalog_provider()
+        except Exception:
+            anymodel_catalog = None
+            anymodel_catalog_error = "catalog_unavailable"
     if policy is None:
         try:
             policy = _load_router().load_policy(POLICY_PATH)
@@ -1082,6 +1301,11 @@ def validate_plan(
             raise ConfigurationError("Не удалось загрузить политику маршрутизации.") from None
     if not isinstance(policy, dict):
         raise ConfigurationError("Политика маршрутизации должна быть словарём.")
+    role_candidates = policy.get("role_candidates")
+    if not isinstance(role_candidates, dict):
+        raise ConfigurationError(
+            "Политика маршрутизации должна содержать корректный role_candidates."
+        )
     _validate_task_id(plan.get("task_id"))
     objective = plan.get("objective")
     if not isinstance(objective, str) or not objective.strip():
@@ -1129,12 +1353,32 @@ def validate_plan(
                 raise ConfigurationError(
                     f"Агент роли {role_value} должен быть {expected_agent}."
                 )
+            candidates = role_candidates.get(role_value)
+            if not isinstance(candidates, list) or not candidates:
+                raise ConfigurationError(
+                    f"Для роли {role_value} не настроены допустимые кандидаты role_candidates."
+                )
+            if not all(
+                isinstance(candidate, str) and candidate.strip()
+                for candidate in candidates
+            ):
+                raise ConfigurationError(
+                    f"role_candidates для роли {role_value} должны быть непустыми строками."
+                )
             model = item.get("model")
             if not isinstance(model, str) or not model.strip():
                 raise ConfigurationError(
                     f"Модель роли {role_value} должна быть непустой строкой."
                 )
+            if model not in candidates:
+                raise ConfigurationError(
+                    f"Модель роли {role_value} не входит в role_candidates этой роли."
+                )
             provider_id, model_part = parse_model_id(model)
+            if provider_id not in SUPPORTED_PROVIDERS:
+                raise ConfigurationError(
+                    f"Модель роли {role_value} использует недопустимый провайдер."
+                )
             if (
                 item.get("provider_id") is not None
                 and item.get("provider_id") != provider_id
@@ -1149,9 +1393,18 @@ def validate_plan(
                 raise ConfigurationError(
                     f"model_id роли {role_value} не соответствует модели."
                 )
-            if not guaranteed_free_model(model, policy):
+            decision = _admission_decision(
+                model,
+                policy=policy,
+                active_models=None,
+                catalog=anymodel_catalog,
+                catalog_error=anymodel_catalog_error,
+                now=now,
+            )
+            if decision is None or not decision.allowed:
+                reason = decision.reason if decision is not None else "denied_policy_error"
                 raise ConfigurationError(
-                    f"Модель роли {role_value} не является гарантированно бесплатной."
+                    f"Модель роли {role_value} не допущена политикой: {reason}."
                 )
     status = plan.get("status")
     allowed_statuses = {
@@ -1187,6 +1440,8 @@ class OpenCodeDispatcher:
         max_context_chars: int = 16000,
         sleep: Callable[[float], None] = time.sleep,
         monotonic: Callable[[], float] = time.monotonic,
+        anymodel_catalog_provider: Callable[[], Any] | None = None,
+        now: Callable[[], datetime] | None = None,
     ) -> None:
         if client is None:
             raise ConfigurationError("OpenCodeClient обязателен.")
@@ -1200,6 +1455,12 @@ class OpenCodeDispatcher:
             raise ConfigurationError("max_context_chars должен быть положительным целым числом.")
         if not callable(sleep) or not callable(monotonic):
             raise ConfigurationError("sleep и monotonic должны быть вызываемыми.")
+        if anymodel_catalog_provider is not None and not callable(anymodel_catalog_provider):
+            raise ConfigurationError(
+                "anymodel_catalog_provider должен быть вызываемым объектом или None."
+            )
+        if now is not None and not callable(now):
+            raise ConfigurationError("now должен быть вызываемым объектом или None.")
         if policy is None:
             router = _load_router()
             try:
@@ -1216,6 +1477,89 @@ class OpenCodeDispatcher:
         self._max_context_chars = max_context_chars
         self._sleep = sleep
         self._monotonic = monotonic
+        # Fail-closed default: без явно переданного провайдера каталога
+        # AnyModel-модели не допускаются (OpenCode free работает как раньше).
+        self._anymodel_catalog_provider = anymodel_catalog_provider
+        self._now = now if now is not None else (
+            lambda: datetime.now(timezone.utc)
+        )
+
+    def _current_time(self) -> datetime:
+        try:
+            value = self._now()
+        except Exception:
+            return datetime.now(timezone.utc)
+        if not isinstance(value, datetime):
+            return datetime.now(timezone.utc)
+        if value.tzinfo is None:
+            return value.replace(tzinfo=timezone.utc)
+        return value.astimezone(timezone.utc)
+
+    def _load_anymodel_catalog(self) -> tuple[Any, str | None]:
+        """Вернуть (валидированный каталог | None, безопасный error reason)."""
+        if self._anymodel_catalog_provider is None:
+            return None, "catalog_missing"
+        try:
+            raw = self._anymodel_catalog_provider()
+        except Exception:
+            return None, "catalog_unavailable"
+        if raw is None:
+            return None, "catalog_missing"
+        try:
+            provider_policy = _load_provider_policy()
+            settings = provider_policy.anymodel_policy_settings(self._policy)
+            if isinstance(raw, provider_policy.AnyModelCatalog):
+                catalog = raw
+                if not catalog.is_fresh(
+                    now=self._current_time(),
+                    max_age_seconds=settings["max_catalog_age_seconds"],
+                ):
+                    return None, "catalog_stale"
+                return catalog, None
+            catalog = provider_policy.validate_anymodel_catalog(
+                raw,
+                now=self._current_time(),
+                trusted_endpoint=settings["trusted_endpoint"],
+                max_age_seconds=settings["max_catalog_age_seconds"],
+            )
+            return catalog, None
+        except Exception as exc:
+            reason = getattr(exc, "reason", None)
+            if isinstance(reason, str) and reason:
+                return None, reason
+            return None, "catalog_unavailable"
+
+    def model_diagnostics(self) -> dict[str, Any]:
+        """Безопасная диагностика статуса моделей без ключей и секретов."""
+        try:
+            providers = self.client.list_providers()
+            active = _extract_active_models_strict(providers)
+        except Exception:
+            active = None
+        catalog, catalog_error = self._load_anymodel_catalog()
+        try:
+            provider_policy = _load_provider_policy()
+            return provider_policy.safe_model_diagnostics(
+                self._policy,
+                active_models=active,
+                catalog=catalog,
+                catalog_error=catalog_error,
+                now=self._current_time(),
+            )
+        except Exception:
+            return {
+                "provider_policy": {
+                    "allowed_providers": sorted(SUPPORTED_PROVIDERS),
+                    "automatic_paid_fallback": False,
+                },
+                "catalog": {
+                    "status": "unavailable",
+                    "reason": "diagnostics_error",
+                    "fresh": False,
+                    "entry_count": 0,
+                },
+                "roles": {},
+            }
 
     def _fetch_environment(self) -> tuple[Any, Any]:
         providers = self.client.list_providers()
@@ -1231,6 +1575,7 @@ class OpenCodeDispatcher:
         requested_level: int | None = None,
     ) -> dict[str, Any]:
         providers, agents = self._fetch_environment()
+        catalog, catalog_error = self._load_anymodel_catalog()
         return build_plan(
             task_id,
             prompt,
@@ -1240,6 +1585,9 @@ class OpenCodeDispatcher:
             agents,
             self._policy,
             requested_level,
+            anymodel_catalog=catalog,
+            anymodel_catalog_error=catalog_error,
+            now=self._current_time(),
         )
 
     def _wait_for_result(
@@ -1276,258 +1624,163 @@ class OpenCodeDispatcher:
                 raise DispatchTimeout("Таймаут ожидания ответа OpenCode-сессии.")
             self._sleep(min(self._poll_interval, remaining))
 
-    def _run_session(
-        self,
-        session_id: str,
-        directory: str,
-        agent: str,
-        model_id: str,
-        prompt_text: str,
-        deadline: float,
-    ) -> str:
-        initial = self.client.send_message(
-            session_id,
-            directory,
-            agent,
-            model_id,
-            prompt_text,
-            READ_ONLY_TOOLS,
-        )
-        return self._wait_for_result(session_id, directory, deadline, initial)
+    def _fresh_invocation_check(self, model_id: Any, agent: Any) -> None:
+        """Свежая invocation-time проверка непосредственно перед send_message.
 
-    def _run_session_with_failover(
-        self,
-        session_id: str,
-        directory: str,
-        agent: str,
-        model_id: str,
-        prompt_text: str,
-        deadline: float,
-        task_id: str | None = None,
-        prior_results: list[dict[str, Any]] | None = None,
-    ) -> dict[str, Any]:
-        """Run a session with automatic failover between guaranteed-free models.
-
-        Implements requirements 2-7:
-        - Only retry on quota/rate-limit/exhausted-credits errors
-        - Non-retryable errors (auth, bad request, validation, access denied) block immediately
-        - Failover only between models confirmed free by guaranteed_free_model()
-        - Attempt count limited by the global deadline
-        - New session created for each model attempt
-        - Prompt passed without content loss
-        - Context from prior completed roles preserved via prior_results
-        - Result includes used model, attempt count, and final status
-        - No secrets leaked in error messages or results
+        Одновременно проверяются runtime-активность, разрешённость провайдера и
+        цена. Для AnyModel каталог перезапрашивается на каждой попытке; ошибка
+        API, просроченные данные или ненулевая цена блокируют отправку.
         """
-        import re
-
-        # Build list of guaranteed-free, actively available model candidates
-        # from the provider data, excluding the initially-assigned model
-        free_candidates: list[str] = []
         try:
-            providers, _ = self._fetch_environment()
-            if isinstance(providers, dict) and "all" in providers:
-                for provider_entry in providers["all"]:
-                    if isinstance(provider_entry, dict) and "models" in provider_entry:
-                        for mid, minfo in provider_entry["models"].items():
-                            if (
-                                isinstance(minfo, dict)
-                                and minfo.get("status") == "active"
-                                and mid != model_id
-                            ):
-                                if guaranteed_free_model(mid, self._policy):
-                                    if mid not in free_candidates:
-                                        free_candidates.append(mid)
-        except Exception:
-            pass
+            providers_data = self.client.list_providers()
+            agents_data = self.client.list_agents()
+        except Exception as exc:
+            raise InvocationPolicyError(
+                "Runtime discovery недоступен (GET /provider или GET /agent): "
+                + self._safe_error_text(exc)
+            ) from None
+        active_models = _extract_active_models_strict(providers_data)
+        agent_names = _extract_agent_names_strict(agents_data)
+        try:
+            provider_id, model_part = parse_model_id(
+                model_id if isinstance(model_id, str) else ""
+            )
+        except ConfigurationError:
+            raise InvocationPolicyError(
+                "Invocation-time policy: некорректный ID модели (ожидается provider/model)."
+            ) from None
+        if provider_id not in SUPPORTED_PROVIDERS:
+            raise InvocationPolicyError(
+                f"Invocation-time policy: провайдер '{provider_id}' запрещён; "
+                "разрешены только opencode и anymodel."
+            )
+        normalized_model = f"{provider_id}/{model_part}"
 
-        # Deduplicate initial model if it also appears in candidates
-        deduped_candidates: list[str] = []
-        seen_cand: set[str] = set()
-        for m in free_candidates:
-            if m not in seen_cand:
-                seen_cand.add(m)
-                deduped_candidates.append(m)
+        catalog = None
+        catalog_error = None
+        if provider_id == "anymodel":
+            catalog, catalog_error = self._load_anymodel_catalog()
+        decision = _admission_decision(
+            normalized_model,
+            policy=self._policy,
+            active_models=active_models,
+            catalog=catalog,
+            catalog_error=catalog_error,
+            now=self._current_time(),
+        )
+        if decision is None:
+            raise InvocationPolicyError(
+                f"Invocation-time policy: не удалось проверить модель {normalized_model}."
+            )
+        if not decision.allowed:
+            raise InvocationPolicyError(
+                f"Invocation-time policy: модель {normalized_model} не допущена "
+                f"({decision.reason}); runtime/цена/провайдер должны быть "
+                "подтверждены."
+            )
+        if not isinstance(agent, str) or not agent.strip():
+            raise InvocationPolicyError("Invocation-time policy: агент не указан.")
+        if agent.strip().casefold() not in agent_names:
+            raise InvocationPolicyError(
+                f"Invocation-time policy: агент '{agent.strip()}' "
+                "отсутствует в runtime списке агентов."
+            )
 
-        # Execution loop: try models in order (initial + candidates)
-        # up to the global deadline
-        last_error: Exception | None = None
-        attempts = 0
+    def _role_candidate_models(self, role: str, planned_model: Any) -> list[str]:
+        """Порядок попыток: planned model, затем только backup этой же роли.
 
-        # Try the initially-assigned model first
-        model_tried: list[str] = []
-
-        def try_model(mid: str) -> tuple[bool, dict[str, Any]]:
-            """Try a single model. Returns (success, result_dict)."""
-            nonlocal last_error, attempts
-            attempts += 1
-            model_tried.append(mid)
-
-            # Create a new session for this attempt
-            new_sid: str | None = None
-            title = f"[{task_id}?] {agent}" if task_id else f"{agent}"
-            try:
-                new_sid = self.client.create_session(
-                    directory,
-                    title,
-                    parent_id=session_id,
-                )
-            except Exception as exc:
-                last_error = exc
-                self._cleanup_session_if_possible(new_sid, directory)
-                return False, {
-                    "response": None,
-                    "model_used": mid,
-                    "attempts": attempts,
-                    "status": "blocked",
-                    "error": self._safe_error_text(exc),
-                }
-
-            if not isinstance(new_sid, str) or not new_sid.strip():
-                last_error = APIError("OpenCode не вернул ID сессии.")
-                self._cleanup_session_if_possible(new_sid, directory)
-                return False, {
-                    "response": None,
-                    "model_used": mid,
-                    "attempts": attempts,
-                    "status": "blocked",
-                    "error": "Invalid session ID returned.",
-                }
-
-            # Send message with this model
-            try:
-                raw = self.client.send_message(
-                    new_sid,
-                    directory,
-                    agent,
-                    mid,
-                    prompt_text,
-                    READ_ONLY_TOOLS,
-                )
-            except APIError as exc:
-                last_error = exc
-                self._cleanup_session_if_possible(new_sid, directory)
-                if not self._is_retryable_error(exc):
-                    return False, {
-                        "response": None,
-                        "model_used": mid,
-                        "attempts": attempts,
-                        "status": "blocked",
-                        "error": self._safe_error_text(exc),
-                    }
-                # Retryable — continue to next model
-                self._cleanup_session_if_possible(new_sid, directory)
-                return False, {
-                    "response": None,
-                    "model_used": mid,
-                    "attempts": attempts,
-                    "status": "retry",
-                    "error": self._safe_error_text(exc),
-                }
-
-            # Wait for result
-            try:
-                completed_text = self._wait_for_result(
-                    new_sid,
-                    directory,
-                    deadline,
-                    initial_response=None,
-                )
-                return True, {
-                    "response": completed_text,
-                    "model_used": mid,
-                    "attempts": attempts,
-                    "status": "completed",
-                }
-            except (APIError, DispatchTimeout) as exc:
-                last_error = exc
-                self._cleanup_session_if_possible(new_sid, directory)
-                if not self._is_retryable_error(exc):
-                    return False, {
-                        "response": None,
-                        "model_used": mid,
-                        "attempts": attempts,
-                        "status": "blocked",
-                        "error": self._safe_error_text(exc),
-                    }
-                # Retryable — continue to next model
-                self._cleanup_session_if_possible(new_sid, directory)
-                return False, {
-                    "response": None,
-                    "model_used": mid,
-                    "attempts": attempts,
-                    "status": "retry",
-                    "error": self._safe_error_text(exc),
-                }
-
-            # Unreachable, but satisfies type check
-            return False, {
-                "response": None,
-                "model_used": mid,
-                "attempts": attempts,
-                "status": "blocked",
-                "error": "Unreachable code path in try_model.",
-            }
-
-        # Try initial model first
-        if guaranteed_free_model(model_id, self._policy):
-            success, result = try_model(model_id)
-            if success:
-                return result
-            if result.get("status") == "blocked":
-                # Non-retryable error on initial model, return blocked
-                return result
-            # If "retry", continue to candidates
-        else:
-            # Initially-assigned model is not free — skip it
-            pass
-
-        # Try candidate models
-        for candidate in deduped_candidates:
-            if self._monotonic() >= deadline:
-                break
-            success, result = try_model(candidate)
-            if success:
-                return result
-            if result.get("status") == "blocked":
-                # Non-retryable error on this candidate, return blocked
-                return result
-            # If "retry" or exhausted, continue to next candidate
-
-        # All models exhausted
-        return {
-            "response": None,
-            "model_used": model_tried[-1] if model_tried else model_id,
-            "attempts": attempts,
-            "status": "blocked",
-            "error": (
-                f"No guaranteed-free models succeeded after {attempts} attempts"
-                if attempts > 0
-                else "No models attempted."
-            ),
-            "models_tried": model_tried,
-        }
-
-    def _cleanup_session_if_possible(
-        self, session_id: str | None, directory: str
-    ) -> None:
-        """Attempt to abort a session if it was created, without raising."""
-        if isinstance(session_id, str) and session_id.strip():
-            try:
-                self.client.abort_session(session_id, directory)
-            except Exception:
-                pass
-
-    def _abort_sessions(self, session_ids: list[str], directory: str) -> list[str]:
-        """Abort sessions in reverse order with deduplication.
-
-        Returns a list of error messages for failed aborts.
-        Cleanup errors do not mask the original abort errors.
+        Кандидаты фильтруются по provider/price-политике. Runtime-активность
+        повторно проверяется непосредственно перед каждым send_message.
         """
-        errors: list[str] = []
+        ordered: list[str] = []
         seen: set[str] = set()
+        catalog = None
+        catalog_error = None
+        now = self._current_time()
+
+        role_candidates = self._policy.get("role_candidates", {})
+        raw = role_candidates.get(role, []) if isinstance(role_candidates, dict) else []
+
+        def mentions_anymodel(value: Any) -> bool:
+            return isinstance(value, str) and value.strip().casefold().startswith(
+                "anymodel/"
+            )
+
+        if mentions_anymodel(planned_model) or (
+            isinstance(raw, list) and any(mentions_anymodel(item) for item in raw)
+        ):
+            catalog, catalog_error = self._load_anymodel_catalog()
+            now = self._current_time()
+
+        def eligible(value: Any) -> bool:
+            return _model_is_admissible(
+                value,
+                policy=self._policy,
+                active_models=None,
+                catalog=catalog,
+                catalog_error=catalog_error,
+                now=now,
+            )
+
+        def add(value: Any) -> None:
+            if not isinstance(value, str):
+                return
+            text = value.strip()
+            if text and text not in seen:
+                seen.add(text)
+                ordered.append(text)
+
+        configured: set[str] = set()
+        if isinstance(raw, list):
+            for candidate in raw:
+                if isinstance(candidate, str) and candidate.strip():
+                    configured.add(candidate.strip())
+        if isinstance(planned_model, str):
+            planned_text = planned_model.strip()
+            if planned_text in configured and eligible(planned_text):
+                add(planned_text)
+        if isinstance(raw, list):
+            for candidate in raw:
+                if not isinstance(candidate, str):
+                    continue
+                text = candidate.strip()
+                if not text or text in seen:
+                    continue
+                if not eligible(text):
+                    continue
+                add(text)
+        return ordered
+
+    def _abort_session_once(
+        self,
+        session_id: Any,
+        directory: str,
+        aborted: set[str],
+        limitations: list[str] | None = None,
+    ) -> None:
+        """Abort сессии не более одного раза; ошибки abort не маскируют причину."""
+        if not isinstance(session_id, str) or not session_id.strip():
+            return
+        if session_id in aborted:
+            return
+        aborted.add(session_id)
+        try:
+            self.client.abort_session(session_id, directory)
+        except Exception as exc:
+            if limitations is not None:
+                limitations.append(f"abort {session_id}: {type(exc).__name__}")
+
+    def _abort_sessions(
+        self,
+        session_ids: list[str],
+        directory: str,
+        aborted: set[str] | None = None,
+    ) -> list[str]:
+        """Abort сессий в обратном порядке с дедупликацией (не более одного раза)."""
+        errors: list[str] = []
+        seen = aborted if aborted is not None else set()
         for sid in reversed(session_ids):
-            if sid in seen:
+            if not isinstance(sid, str) or not sid.strip() or sid in seen:
                 continue
             seen.add(sid)
             try:
@@ -1535,53 +1788,410 @@ class OpenCodeDispatcher:
             except Exception as exc:
                 errors.append(f"abort {sid}: {type(exc).__name__}")
         return errors
+
+    def _execution_record(
+        self,
+        *,
+        role: str,
+        label: str,
+        agent: Any,
+        planned_model: Any,
+        actual_model: str | None,
+        attempts: int,
+        session_id: str | None,
+        completed: bool,
+        error: str | None,
+        history: list[dict[str, Any]],
+    ) -> dict[str, Any]:
+        """Построить безопасную запись наблюдаемости по роли (без секретов)."""
+        status = "COMPLETED" if completed else "BLOCKED"
+        planned = planned_model if isinstance(planned_model, str) else None
+        return {
+            "role": role,
+            "label": label,
+            "agent": agent,
+            "planned_model": planned,
+            "original_model": planned,
+            "model": actual_model,
+            "actual_model": actual_model,
+            "attempts": attempts,
+            "attempt_count": attempts,
+            "session_id": session_id,
+            "successful_session_id": session_id if completed else None,
+            "status": status,
+            "final_status": status,
+            "error": error,
+            "attempt_history": history,
+            "history": history,
+        }
+
+    def _execute_role_with_failover(
+        self,
+        *,
+        role: str,
+        label: str,
+        agent: Any,
+        planned_model: Any,
+        prompt_text: str,
+        directory: str,
+        parent_id: str,
+        task_id: str,
+        deadline: float,
+        used_ids: set[str],
+        created_sessions: list[str],
+        successful_session_ids: set[str],
+        aborted_sessions: set[str],
+        limitations: list[str],
+    ) -> dict[str, Any]:
+        """Исполнить роль с bounded failover по same-role free кандидатам.
+
+        Каждая попытка создаёт отдельную сессию, получает свежие GET /provider и
+        GET /agent непосредственно перед send_message, а failed-сессия
+        abort-ится не более одного раза. Retry разрешён только при
+        _is_retryable_error (HTTP 429 или явный quota/rate-limit/exhausted).
+        """
+        candidates = self._role_candidate_models(role, planned_model)
+        history: list[dict[str, Any]] = []
+        attempts = 0
+        last_sent_model: str | None = None
+        last_error_text: str | None = None
+
+        def blocked_result() -> dict[str, Any]:
+            error_text = last_error_text or (
+                f"Для роли {role} нет доступных гарантированно бесплатных "
+                "opencode-моделей."
+            )
+            if last_error_text and attempts > 0 and last_error_text.startswith("Роль "):
+                error_text = last_error_text
+            elif last_error_text and attempts > 0:
+                error_text = (
+                    f"Роль {role}: попытки ({attempts}) не удались: {last_error_text}"
+                )
+            execution = self._execution_record(
+                role=role,
+                label=label,
+                agent=agent,
+                planned_model=planned_model,
+                actual_model=last_sent_model,
+                attempts=attempts,
+                session_id=None,
+                completed=False,
+                error=error_text,
+                history=history,
+            )
+            return {
+                "completed": False,
+                "response": None,
+                "session_id": None,
+                "model": None,
+                "execution": execution,
+                "error": error_text,
+            }
+
+        for candidate in candidates:
+            if attempts >= MAX_ROLE_ATTEMPTS:
+                break
+            if self._monotonic() >= deadline:
+                last_error_text = "Таймаут ожидания ответа OpenCode-сессии."
+                break
+
+            attempts += 1
+            entry: dict[str, Any] = {
+                "attempt": attempts,
+                "model": candidate,
+                "session_id": None,
+                "outcome": None,
+                "reason": None,
+                "retryable": False,
+            }
+            history.append(entry)
+
+            try:
+                sid = self.client.create_session(
+                    directory,
+                    f"[{task_id}] {role}",
+                    parent_id=parent_id,
+                )
+            except Exception as exc:
+                safe = self._safe_error_text(exc)
+                entry["outcome"] = "session_create_error"
+                entry["reason"] = safe
+                last_error_text = safe
+                return blocked_result()
+
+            if not isinstance(sid, str) or not sid.strip():
+                safe = "OpenCode вернул некорректный ID сессии."
+                entry["outcome"] = "session_create_error"
+                entry["reason"] = safe
+                last_error_text = safe
+                return blocked_result()
+
+            if sid in used_ids:
+                safe = "OpenCode вернул некорректный или повторяющийся ID сессии."
+                entry["outcome"] = "session_duplicate"
+                entry["reason"] = safe
+                last_error_text = safe
+                # Не abort-им чужую/уже существующую сессию по коллизии ID.
+                return blocked_result()
+
+            used_ids.add(sid)
+            created_sessions.append(sid)
+            entry["session_id"] = sid
+
+            # Свежая invocation-time проверка непосредственно перед send_message.
+            try:
+                self._fresh_invocation_check(candidate, agent)
+            except Exception as exc:
+                safe = self._safe_error_text(exc)
+                entry["outcome"] = "blocked_policy"
+                entry["reason"] = safe
+                last_error_text = safe
+                self._abort_session_once(
+                    sid, directory, aborted_sessions, limitations
+                )
+                return blocked_result()
+
+            last_sent_model = candidate
+            try:
+                initial = self.client.send_message(
+                    sid,
+                    directory,
+                    agent,
+                    candidate,
+                    prompt_text,
+                    READ_ONLY_TOOLS,
+                )
+            except Exception as exc:
+                safe = self._safe_error_text(exc)
+                entry["reason"] = safe
+                self._abort_session_once(
+                    sid, directory, aborted_sessions, limitations
+                )
+                retryable = self._is_retryable_error(exc)
+                entry["retryable"] = retryable
+                last_error_text = safe
+                if retryable:
+                    entry["outcome"] = "retryable_error"
+                    continue
+                entry["outcome"] = "blocked"
+                return blocked_result()
+
+            try:
+                raw = self._wait_for_result(sid, directory, deadline, initial)
+            except Exception as exc:
+                safe = self._safe_error_text(exc)
+                entry["reason"] = safe
+                self._abort_session_once(
+                    sid, directory, aborted_sessions, limitations
+                )
+                retryable = self._is_retryable_error(exc)
+                entry["retryable"] = retryable
+                last_error_text = safe
+                if retryable:
+                    entry["outcome"] = "retryable_error"
+                    continue
+                entry["outcome"] = "blocked"
+                return blocked_result()
+
+            entry["outcome"] = "completed"
+            entry["reason"] = None
+            entry["retryable"] = False
+            successful_session_ids.add(sid)
+            execution = self._execution_record(
+                role=role,
+                label=label,
+                agent=agent,
+                planned_model=planned_model,
+                actual_model=candidate,
+                attempts=attempts,
+                session_id=sid,
+                completed=True,
+                error=None,
+                history=history,
+            )
+            return {
+                "completed": True,
+                "response": raw,
+                "session_id": sid,
+                "model": candidate,
+                "execution": execution,
+                "error": None,
+            }
+
+        return blocked_result()
+
+    def _execute_lead_synthesis(
+        self,
+        *,
+        label: str,
+        agent: Any,
+        planned_model: Any,
+        prompt_text: str,
+        directory: str,
+        parent_id: str,
+        deadline: float,
+    ) -> dict[str, Any]:
+        """Lead synthesis строго в parent-сессии со свежей проверкой перед send."""
+        role = "lead"
+        history: list[dict[str, Any]] = []
+        planned = planned_model if isinstance(planned_model, str) else None
+        entry: dict[str, Any] = {
+            "attempt": 1,
+            "model": planned,
+            "session_id": parent_id,
+            "outcome": None,
+            "reason": None,
+            "retryable": False,
+        }
+
+        def blocked_result(error_text: str, attempts: int) -> dict[str, Any]:
+            execution = self._execution_record(
+                role=role,
+                label=label,
+                agent=agent,
+                planned_model=planned_model,
+                actual_model=None,
+                attempts=attempts,
+                session_id=None,
+                completed=False,
+                error=error_text,
+                history=history,
+            )
+            return {
+                "completed": False,
+                "response": None,
+                "session_id": None,
+                "model": None,
+                "execution": execution,
+                "error": error_text,
+            }
+
+        if self._monotonic() >= deadline:
+            return blocked_result("Таймаут ожидания ответа OpenCode-сессии.", 0)
+
+        history.append(entry)
+        try:
+            self._fresh_invocation_check(planned_model, agent)
+        except Exception as exc:
+            safe = self._safe_error_text(exc)
+            entry["outcome"] = "blocked_policy"
+            entry["reason"] = safe
+            return blocked_result(safe, 1)
+
+        try:
+            initial = self.client.send_message(
+                parent_id,
+                directory,
+                agent,
+                planned_model,
+                prompt_text,
+                READ_ONLY_TOOLS,
+            )
+        except Exception as exc:
+            safe = self._safe_error_text(exc)
+            entry["outcome"] = "blocked"
+            entry["reason"] = safe
+            entry["retryable"] = self._is_retryable_error(exc)
+            return blocked_result(safe, 1)
+
+        try:
+            raw = self._wait_for_result(parent_id, directory, deadline, initial)
+        except Exception as exc:
+            safe = self._safe_error_text(exc)
+            entry["outcome"] = "blocked"
+            entry["reason"] = safe
+            entry["retryable"] = self._is_retryable_error(exc)
+            return blocked_result(safe, 1)
+
+        entry["outcome"] = "completed"
+        execution = self._execution_record(
+            role=role,
+            label=label,
+            agent=agent,
+            planned_model=planned_model,
+            actual_model=planned,
+            attempts=1,
+            session_id=parent_id,
+            completed=True,
+            error=None,
+            history=history,
+        )
+        return {
+            "completed": True,
+            "response": raw,
+            "session_id": parent_id,
+            "model": planned,
+            "execution": execution,
+            "error": None,
+        }
+
     @staticmethod
     def _safe_error_text(exc: BaseException) -> str:
         return _error_message({"error": f"{type(exc).__name__}: {exc}"}) or type(exc).__name__
 
     @staticmethod
     def _is_retryable_error(error: Exception) -> bool:
-        """Classify an error as retryable for failover purposes.
+        """Retry только подтверждённый HTTP 429 или явный quota/rate-limit/credits.
 
-        Rules (per requirements):
-        - HTTP 429 и явно подтверждённая quota/rate limit/exhausted credits — retryable
-        - HTTP 400, 401, 403, 500 — NOT retryable
-        - timeout и сетевые ошибки — NOT retryable
-        - не считать все HTTP 5xx автоматически повторяемыми
+        HTTP 400/401/403/500, любой другой HTTP status (включая generic 5xx),
+        timeout, network/connection, transport, malformed и неизвестные ошибки
+        не являются retryable.
         """
-        msg = str(error)
-        if not isinstance(msg, str):
-            return False
+        msg = str(error) if error is not None else ""
+        msg_lower = msg.casefold()
 
-        msg_lower = msg.lower()
-
-        # Extract HTTP status from messages like:
-        # "OpenCode API POST /session: HTTP 429."
-        status = None
-        import re
-        status_match = re.search(r'http (\d+)', msg_lower)
+        status_match = re.search(r"\bhttp\s+(\d{3})\b", msg_lower)
         if status_match:
-            status = int(status_match.group(1))
+            return int(status_match.group(1)) == 429
 
-        # 429 (Rate Limit) — retryable
-        if status == 429:
-            return True
-        # 400, 401, 403, 500 — NOT retryable
-        if status in (400, 401, 403, 500):
+        if isinstance(error, (DispatchTimeout, TimeoutError)):
             return False
 
-        # Network errors — NOT retryable automatically
-        network_keywords = ("сетевая ошибка", "timeout", "transport error", "connection")
-        if any(kw in msg_lower for kw in network_keywords):
+        non_retryable_markers = (
+            "таймаут",
+            "timeout",
+            "timed out",
+            "сетевая ошибка",
+            "network",
+            "connection",
+            "connect",
+            "refused",
+            "reset",
+            "transport",
+            "транспорта",
+            "dns",
+            "ssl",
+            "certificate",
+            "некорректный json",
+            "некорректный ответ",
+            "некорректный статус",
+            "некорректный формат",
+        )
+        if any(marker in msg_lower for marker in non_retryable_markers):
             return False
 
-        # Explicitly confirmed quota/rate limit/exhausted credits — retryable
-        quota_keywords = ("quota", "rate limit", "exhausted", "credits")
-        if any(kw in msg_lower for kw in quota_keywords):
-            return True
+        ambiguous_markers = (
+            "unknown",
+            "неизвест",
+            "ambiguous",
+            "неоднознач",
+            "неопредел",
+            "maybe",
+            "возможно",
+        )
+        if any(marker in msg_lower for marker in ambiguous_markers):
+            return False
 
-        # Default: not retryable (don't auto-consider 5xx)
-        return False
+        retryable_patterns = (
+            r"\b429\b",
+            r"\btoo many requests\b",
+            r"\brate[ _-]?limit(?:ed|ing)?\b",
+            r"\b(?:quota|credits?)\b[^.;]{0,40}\b"
+            r"(?:exceeded|exhausted|depleted|insufficient|reached|limit)\b",
+            r"\b(?:exceeded|exhausted|depleted|insufficient)\b[^.;]{0,40}"
+            r"\b(?:quota|credits?)\b",
+        )
+        return any(re.search(pattern, msg_lower) for pattern in retryable_patterns)
 
     def _order_children(self, assignments: list[dict[str, Any]]) -> list[dict[str, Any]]:
         ready = [
@@ -1613,6 +2223,9 @@ class OpenCodeDispatcher:
             "skipped": skipped,
             "lead_final": None,
             "limitations": [],
+            "error": None,
+            "executions": [],
+            "lead_execution": None,
         }
 
     def dispatch_plan(
@@ -1624,7 +2237,12 @@ class OpenCodeDispatcher:
             raise ConfigurationError(
                 "Список разрешённых директорий обязателен для исполнения плана."
             )
-        validate_plan(plan, self._policy)
+        validate_plan(
+            plan,
+            self._policy,
+            anymodel_catalog_provider=self._load_anymodel_catalog,
+            now=self._current_time(),
+        )
         directory = str(resolve_project_directory(plan["directory"], allowed_directories))
         result = self._base_result(plan)
         status = plan.get("status")
@@ -1642,8 +2260,12 @@ class OpenCodeDispatcher:
 
         deadline = self._monotonic() + self._task_timeout
         created: list[str] = []
+        aborted: set[str] = set()
+        used_ids: set[str] = set()
+        successful_session_ids: set[str] = set()
         sessions: list[dict[str, Any]] = []
         completed_sessions: list[dict[str, Any]] = []
+        executions: list[dict[str, Any]] = []
         try:
             lead_asn = next(
                 (
@@ -1659,21 +2281,12 @@ class OpenCodeDispatcher:
             if not isinstance(parent_id, str) or not parent_id.strip():
                 raise APIError("OpenCode вернул некорректный ID сессии.")
             created.append(parent_id)
+            used_ids.add(parent_id)
             result["parent_session_id"] = parent_id
-            used = {parent_id}
             children = self._order_children(plan["roles"])
             for asn in children:
                 if self._monotonic() >= deadline:
                     raise DispatchTimeout("Таймаут ожидания ответа OpenCode-сессии.")
-                sid = self.client.create_session(
-                    directory,
-                    f"[{plan['task_id']}] {asn['role']}",
-                    parent_id=parent_id,
-                )
-                if not isinstance(sid, str) or not sid.strip() or sid in used:
-                    raise APIError("OpenCode вернул некорректный или повторяющийся ID сессии.")
-                used.add(sid)
-                created.append(sid)
                 prompt_text = build_specialist_prompt(
                     asn["role"],
                     asn.get("label", asn["role"]),
@@ -1685,24 +2298,49 @@ class OpenCodeDispatcher:
                     prior_results=completed_sessions,
                     max_context_chars=self._max_context_chars,
                 )
-                raw = self._run_session(
-                    sid,
-                    directory,
-                    asn.get("agent"),
-                    asn.get("model"),
-                    prompt_text,
-                    deadline,
+                attempt_result = self._execute_role_with_failover(
+                    role=asn["role"],
+                    label=asn.get("label", asn["role"]),
+                    agent=asn.get("agent"),
+                    planned_model=asn.get("model"),
+                    prompt_text=prompt_text,
+                    directory=directory,
+                    parent_id=parent_id,
+                    task_id=plan["task_id"],
+                    deadline=deadline,
+                    used_ids=used_ids,
+                    created_sessions=created,
+                    successful_session_ids=successful_session_ids,
+                    aborted_sessions=aborted,
+                    limitations=result["limitations"],
                 )
+                executions.append(attempt_result["execution"])
+                result["executions"] = executions
+                if not attempt_result["completed"]:
+                    raise DispatcherError(
+                        attempt_result.get("error")
+                        or f"Роль {asn['role']} заблокирована invocation-time политикой."
+                    )
+                raw = attempt_result["response"]
+                actual_model = attempt_result["model"]
+                sid = attempt_result["session_id"]
                 response_text, truncated = _truncate_text(raw, self._max_response_chars)
+                exec_record = attempt_result["execution"]
                 record = {
                     "role": asn["role"],
                     "label": asn.get("label", asn["role"]),
                     "agent": asn.get("agent"),
-                    "model": asn.get("model"),
+                    "model": actual_model,
+                    "planned_model": asn.get("model"),
+                    "actual_model": actual_model,
                     "session_id": sid,
                     "status": "COMPLETED",
                     "response": response_text,
                     "truncated": truncated,
+                    "attempts": exec_record["attempts"],
+                    "attempt_count": exec_record["attempt_count"],
+                    "attempt_history": exec_record["attempt_history"],
+                    "error": None,
                 }
                 sessions.append(record)
                 completed_sessions.append(record)
@@ -1711,14 +2349,22 @@ class OpenCodeDispatcher:
             lead_prompt = build_lead_synthesis_prompt(
                 plan, completed_sessions, self._max_context_chars
             )
-            raw_lead = self._run_session(
-                parent_id,
-                directory,
-                lead_asn.get("agent"),
-                lead_asn.get("model"),
-                lead_prompt,
-                deadline,
+            lead_attempt = self._execute_lead_synthesis(
+                label=lead_asn.get("label", "Lead"),
+                agent=lead_asn.get("agent"),
+                planned_model=lead_asn.get("model"),
+                prompt_text=lead_prompt,
+                directory=directory,
+                parent_id=parent_id,
+                deadline=deadline,
             )
+            result["lead_execution"] = lead_attempt["execution"]
+            if not lead_attempt["completed"]:
+                raise DispatcherError(
+                    lead_attempt.get("error")
+                    or "Lead synthesis заблокирован invocation-time политикой."
+                )
+            raw_lead = lead_attempt["response"]
             lead_final, lead_truncated = _truncate_text(raw_lead, self._max_response_chars)
             result["lead_final"] = lead_final
             result["lead_truncated"] = lead_truncated
@@ -1737,9 +2383,15 @@ class OpenCodeDispatcher:
             result["status"] = "BLOCKED"
             result["limitations"].append("Выполнение прервано: " + safe)
             result["sessions"] = sessions
-            abort_errors = self._abort_sessions(created, directory)
-            if abort_errors:
-                result["limitations"].extend(abort_errors)
+            result["executions"] = executions
+            # Успешно завершённые сессии не abort-им; failed/прочие — не более
+            # одного раза с учётом уже выполненных abort внутри failover.
+            for sid in reversed(created):
+                if sid in successful_session_ids or sid in aborted:
+                    continue
+                self._abort_session_once(
+                    sid, directory, aborted, result["limitations"]
+                )
             result["lead_final"] = None
             return result
 

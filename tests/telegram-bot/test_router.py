@@ -1,4 +1,13 @@
+import sys
 import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+TELEGRAM_BOT = ROOT / "integrations" / "telegram-bot"
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+if str(TELEGRAM_BOT) not in sys.path:
+    sys.path.insert(0, str(TELEGRAM_BOT))
 
 from router import active_model_ids, build_route, classify_level, format_route, load_policy
 

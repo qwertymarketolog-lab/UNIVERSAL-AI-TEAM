@@ -1,6 +1,14 @@
+import sys
 import tempfile
 import unittest
 from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+TELEGRAM_BOT = ROOT / "integrations" / "telegram-bot"
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+if str(TELEGRAM_BOT) not in sys.path:
+    sys.path.insert(0, str(TELEGRAM_BOT))
 
 from task_store import TaskStore
 

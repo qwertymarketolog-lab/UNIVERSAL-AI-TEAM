@@ -75,8 +75,11 @@ class ModelSelectionTests(unittest.TestCase):
         runtime = free_runtime()
         first = CONFIG["role_candidates"]["lead"][0]
         runtime[first] = ModelRuntime(active=False, pricing_status="verified_free")
-        choice = select_model("lead", 1, CONFIG, runtime)
-        self.assertNotEqual(first, choice.model_id)
+        # With the only -free lead candidate inactive, the canonical gate must
+        # fail closed rather than fall back to big-pickle (no -free suffix) or
+        # any beget/* paid model.
+        with self.assertRaises(RoutingError):
+            select_model("lead", 1, CONFIG, runtime)
 
     def test_paid_candidate_denied_by_default(self):
         paid = "beget/gpt-6.2-astra"
@@ -91,8 +94,12 @@ class ModelSelectionTests(unittest.TestCase):
             select_model("lead", 6, CONFIG, runtime)
 
     def test_unknown_pricing_denied(self):
-        model = CONFIG["role_candidates"]["lead"][0]
-        runtime = {model: ModelRuntime(active=True, pricing_status="unknown")}
+        # A model without a -free suffix and not in the allowlist is denied
+        # even if the caller-supplied runtime claims verified_free: the
+        # canonical gate derives free-ness from the model ID, not the
+        # caller's pricing_status attestation.
+        model = "opencode/big-pickle"
+        runtime = {model: ModelRuntime(active=True, pricing_status="verified_free")}
         with self.assertRaises(RoutingError):
             select_model("lead", 1, CONFIG, runtime)
 

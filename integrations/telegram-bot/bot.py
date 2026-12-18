@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
 """Telegram control bot foundation for UNIVERSAL-AI-TEAM.
 
-This preserves the existing read-only OpenCode commands. Task execution is
-intentionally disabled; no shell command is accepted or executed.
+Runtime inspection goes exclusively through the Host Adapter runtime
+endpoints. Task intake is queued through UATTaskService; execution remains
+disabled and no shell command is accepted or executed.
 """
 from __future__ import annotations
 
-import base64
 import hashlib
 import hmac
 import secrets
@@ -22,15 +22,14 @@ from typing import Any
 from task_store import TaskStore
 from router import build_route, format_route, load_policy
 
+from principal_provider import TelegramPrincipalProvider
+from host_adapter_policy import build_policy_from_env
+from uat_task_service import UATTaskService
+
 ENV_FILE = Path(os.environ.get(
     "RUSTURISTO_TELEGRAM_ENV",
     "/root/.config/rusturisto/telegram.env",
 ))
-OPENCODE_ENV_FILE = Path(os.environ.get(
-    "OPENCODE_ENV_FILE",
-    "/root/.config/opencode/server.env",
-))
-OPENCODE = os.environ.get("OPENCODE_URL", "http://127.0.0.1:4096").rstrip("/")
 POLL_TIMEOUT = 25
 
 
@@ -76,8 +75,25 @@ def name_for_error(_value: str) -> str:
 TOKEN = setting("TELEGRAM_BOT_TOKEN")
 ALLOWED_USER_IDS = parse_ids(setting("ALLOWED_USER_IDS"))
 ALLOWED_CHAT_IDS = parse_ids(setting("ALLOWED_CHAT_IDS"))
-TASK_PROJECT_DIR = Path(setting("OPENCODE_TASK_PROJECT_DIR", "/root/UNIVERSAL-AI-TEAM-staging")).expanduser()
-TASK_AGENT = setting("TELEGRAM_TASK_AGENT", "plan").strip() or "plan"
+DEFAULT_REGISTRY_PATH = str(
+    Path(__file__).resolve().parents[2] / "registry" / "projects"
+)
+
+# UAT Task Service — central orchestration for task intake.
+TASK_STORE = TaskStore(setting("TASK_DB_PATH", "/root/.local/state/universal-ai-team/tasks.sqlite3"))
+PRINCIPAL_PROVIDER = (
+    TelegramPrincipalProvider(ALLOWED_USER_IDS, ALLOWED_CHAT_IDS)
+    if ALLOWED_USER_IDS and ALLOWED_CHAT_IDS
+    else None
+)
+HOST_ADAPTER_POLICY = build_policy_from_env({
+    "UAT_REGISTRY_PATH": setting("UAT_REGISTRY_PATH", DEFAULT_REGISTRY_PATH),
+    "UAT_ALLOWED_PATHS": setting("UAT_ALLOWED_PATHS", ""),
+    "UAT_EXECUTION_ENABLED": setting("UAT_EXECUTION_ENABLED", "false"),
+    "UAT_STRICT_CONTAINMENT": setting("UAT_STRICT_CONTAINMENT", "true"),
+})
+# Per-chat selected project ID. No default project is chosen automatically.
+ACTIVE_PROJECTS: dict[int, str] = {}
 
 # Logical role catalogue; roles are not proof of configured executable agents.
 TEAM_ROLES = {
@@ -100,7 +116,6 @@ TEAM_TIER_ROLE_IDS = {
     "9": ["lead", "coder", "auditor", "researcher", "designer", "manager", "architect", "devops", "security"],
     "12": ["lead", "coder", "auditor", "researcher", "designer", "manager", "architect", "devops", "security", "marketing", "analyst", "content"],
 }
-TASK_STORE = TaskStore(setting("TASK_DB_PATH", "/root/.local/state/universal-ai-team/tasks.sqlite3"))
 TG = f"https://api.telegram.org/bot{TOKEN}/"
 
 
@@ -128,36 +143,6 @@ def tg(method: str, params: dict[str, Any] | None = None, timeout: int = 40) -> 
     return result["result"]
 
 
-def oc(path: str) -> Any:
-    auth = read_env_file(OPENCODE_ENV_FILE)
-    username = auth.get("OPENCODE_SERVER_USERNAME")
-    password = auth.get("OPENCODE_SERVER_PASSWORD")
-    if not username or not password:
-        raise RuntimeError("OpenCode authentication is not configured")
-    credentials = base64.b64encode(f"{username}:{password}".encode()).decode()
-    return request_json(
-        OPENCODE + path,
-        headers={"Authorization": "Basic " + credentials},
-        timeout=20,
-    )
-
-
-
-def oc_post(path: str, payload: dict[str, Any]) -> Any:
-    auth = read_env_file(OPENCODE_ENV_FILE)
-    username = auth.get("OPENCODE_SERVER_USERNAME")
-    password = auth.get("OPENCODE_SERVER_PASSWORD")
-    if not username or not password:
-        raise RuntimeError("OpenCode authentication is not configured")
-    credentials = base64.b64encode(f"{username}:{password}".encode()).decode()
-    body = json.dumps(payload, ensure_ascii=False).encode()
-    return request_json(
-        OPENCODE + path, body,
-        headers={"Authorization": "Basic " + credentials, "Content-Type": "application/json"},
-        timeout=300,
-    )
-
-
 def adapter_request(route: str, payload: dict[str, Any] | None = None) -> Any:
     if not ADAPTER_SECRET or len(ADAPTER_SECRET) < 32:
         raise RuntimeError("Host Adapter secret is not configured")
@@ -175,8 +160,35 @@ def adapter_request(route: str, payload: dict[str, Any] | None = None) -> Any:
     return request_json(ADAPTER_URL + route, body, headers=headers, timeout=180)
 
 
-def adapter_health() -> Any:
-    return request_json(ADAPTER_URL + "/health", timeout=10)
+def build_task_service(message: dict[str, Any]) -> UATTaskService:
+    """Build a UATTaskService bound to the authenticated Telegram message."""
+    return UATTaskService(
+        store=TASK_STORE,
+        executor=None,  # No approved execution backend is configured.
+        principal_provider=lambda: PRINCIPAL_PROVIDER.from_message(message),
+        project_policy=HOST_ADAPTER_POLICY,
+    )
+
+
+def runtime_health() -> Any:
+    return adapter_request("/runtime-health", {})
+
+
+def runtime_projects() -> Any:
+    return adapter_request("/runtime-projects", {})
+
+
+def runtime_models() -> Any:
+    return adapter_request("/runtime-models", {})
+
+
+def runtime_agents() -> Any:
+    return adapter_request("/runtime-agents", {})
+
+
+def runtime_sessions() -> Any:
+    return adapter_request("/runtime-sessions", {})
+
 
 def send(chat_id: int, text: str) -> None:
     tg("sendMessage", {"chat_id": chat_id, "text": text[:4000]})
@@ -184,8 +196,8 @@ def send(chat_id: int, text: str) -> None:
 
 def model_summary(data: Any) -> str:
     if not isinstance(data, dict):
-        return "Неизвестный формат ответа OpenCode."
-    lines = ["Модели OpenCode:"]
+        return "Неизвестный формат ответа runtime."
+    lines = ["Модели runtime:"]
     for provider in data.get("all", []):
         if not isinstance(provider, dict):
             continue
@@ -209,7 +221,7 @@ def model_summary(data: Any) -> str:
 def agent_summary(data: Any) -> str:
     if not isinstance(data, list):
         return "Формат списка агентов изменился."
-    lines = ["Агенты OpenCode:"]
+    lines = ["Агенты runtime:"]
     for agent in data[:30]:
         if not isinstance(agent, dict):
             continue
@@ -236,7 +248,7 @@ def agent_detail_summary(data: Any, agent_name: str) -> str:
         and str(item.get("name", "")).lower() == agent_name.lower()
     ]
     if not matches:
-        return f"Агент {agent_name} не найден в текущей конфигурации OpenCode."
+        return f"Агент {agent_name} не найден в текущей конфигурации runtime."
     return agent_summary(matches)
 
 
@@ -244,9 +256,9 @@ def panel_error_detail(exc: Exception) -> str:
     if isinstance(exc, urllib.error.HTTPError):
         return f"HTTP {exc.code}: сервер отклонил запрос."
     if isinstance(exc, urllib.error.URLError):
-        return "Сетевая ошибка при обращении к OpenCode."
+        return "Сетевая ошибка при обращении к runtime."
     if isinstance(exc, TimeoutError):
-        return "Истекло время ожидания ответа OpenCode."
+        return "Истекло время ожидания ответа runtime."
     if isinstance(exc, RuntimeError):
         return str(exc)[:180]
     return f"Неожиданная ошибка ({type(exc).__name__})."
@@ -282,11 +294,13 @@ def help_text() -> str:
     return (
         "UNIVERSAL-AI-TEAM — Telegram control foundation\n\n"
         "/whoami — проверка доступа\n"
-        "/health или /status — состояние OpenCode\n"
-        "/models — модели\n"
-        "/agents — агенты\n"
-        "/sessions — последние сессии\n"
-        "/new_session [метка] — создать тестовую сессию RUSTURISTO-C1\n"
+        "/health или /status — состояние runtime через Host Adapter\n"
+        "/models — модели runtime\n"
+        "/agents — агенты runtime\n"
+        "/sessions — последние сессии runtime\n"
+        "/projects — проекты из реестра\n"
+        "/project [id] — показать или выбрать проект для задач\n"
+        "/new_session [метка] — создать тестовую сессию в выбранном проекте\n"
         "/stage_explore <id> — read-only задание explore\n"
         "/stage_qa <id> — независимая QA-проверка\n"
         "/report <id> — результат тестовой задачи\n"
@@ -296,36 +310,20 @@ def help_text() -> str:
         "/team3, /team6, /team9, /team12 — состав команды\n"
         "/role <код> — описание роли, например /role coder\n"
         "/panel — открыть inline-панель\n"
-        "/task [текст] — отправить задачу Lead (режим планирования)\n"
+        "/task [текст] — поставить задачу в очередь (исполнение не запускается)\n"
         "/tasks — история задач\n"
-        "/task_result <id> — повторно получить сохранённый ответ"
+        "/task_result <id> — сохранённый результат задачи"
     )
 
 
-def _extract_opencode_text(result: Any) -> str:
-    if isinstance(result, dict):
-        parts = result.get("parts")
-        if isinstance(parts, list):
-            chunks = [
-                str(part.get("text", "")) for part in parts
-                if isinstance(part, dict) and part.get("type") == "text" and part.get("text")
-            ]
-            if chunks:
-                return "\n".join(chunks).strip()
-        for key in ("text", "response", "content"):
-            value = result.get(key)
-            if isinstance(value, str) and value.strip():
-                return value.strip()
-    return ""
-
-
 def _send_long(chat_id: int, text: str) -> None:
-    text = text or "OpenCode вернул пустой текстовый ответ."
+    text = text or "Runtime вернул пустой текстовый ответ."
     for offset in range(0, len(text), 3500):
         send(chat_id, text[offset:offset + 3500])
 
 
-def _submit_task(chat_id: int, user_id: int, prompt: str) -> None:
+def _submit_task(message: dict[str, Any], prompt: str) -> None:
+    chat_id = message["chat"]["id"]
     prompt = prompt.strip()
     if not prompt:
         send(chat_id, "Опиши задачу следующим сообщением после /task.")
@@ -333,76 +331,39 @@ def _submit_task(chat_id: int, user_id: int, prompt: str) -> None:
     if len(prompt) > 6000:
         send(chat_id, "Слишком длинная задача. Максимум 6000 символов.")
         return
-    task_id = TASK_STORE.create(chat_id, user_id, str(TASK_PROJECT_DIR), prompt)
-    send(chat_id, f"🟡 Задача {task_id} принята и сохранена. Запускаю Lead в режиме планирования.")
+    project_id = ACTIVE_PROJECTS.get(chat_id)
+    if not project_id:
+        send(chat_id, "Сначала выбери проект: /project <project_id> (список: /projects).")
+        return
+    project_dir = HOST_ADAPTER_POLICY.find_project_dir(project_id)
+    if not project_dir:
+        send(
+            chat_id,
+            f"Проект {project_id} недоступен: нет локального worktree "
+            "или запись отсутствует в реестре.",
+        )
+        return
     try:
-        project_dir = TASK_PROJECT_DIR.resolve(strict=True)
-        if not project_dir.is_dir():
-            raise RuntimeError("Разрешённая рабочая директория недоступна.")
-        agents = oc("/agent")
-        if not isinstance(agents, list) or not any(
-            isinstance(agent, dict) and str(agent.get("name", "")).lower() == TASK_AGENT.lower()
-            for agent in agents
-        ):
-            raise RuntimeError(f"Агент {TASK_AGENT} не найден в OpenCode.")
-        provider_data = oc("/provider")
-        route = build_route(prompt, provider_data, load_policy())
-        route_text = format_route(route)
-        send(chat_id, route_text)
-        TASK_STORE.update(task_id, status="RUNNING")
-        session = oc_post(
-            "/session?" + urllib.parse.urlencode({"directory": str(project_dir)}),
-            {"title": f"Telegram {task_id}"},
-        )
-        session_id = session.get("id") if isinstance(session, dict) else None
-        if not isinstance(session_id, str) or not session_id:
-            raise RuntimeError("OpenCode не вернул ID сессии.")
-        TASK_STORE.update(task_id, status="RUNNING", session_id=session_id)
-        instruction = (
-            "Это задача из Telegram в режиме PLAN ONLY. Проведи анализ и подготовь план. "
-            "Не изменяй, не создавай, не удаляй и не перемещай файлы; не запускай "
-            "изменяющие команды, git write-операции или deployment. Если требуется действие, "
-            "только опиши его и запроси отдельное подтверждение владельца.\n\n"
-            "АВТОМАТИЧЕСКИЙ МАРШРУТ РОЛЕЙ И МОДЕЛЕЙ (сформирован локальным router.py):\n"
-            + route_text + "\n\n"
-            "Используй этот маршрут как ограниченную рекомендацию Lead. Не утверждай, что "
-            "специалисты реально запущены или что выбранные модели уже вызваны. Если для роли "
-            "нет активной модели, укажи HOLD. Не запускай платные модели и не выполняй "
-            "изменения файлов/команд. Верни уточнённый состав команды, обоснование уровня, "
-            "план handoff и критерии независимой проверки.\n\n"
-            "ЗАДАЧА ПОЛЬЗОВАТЕЛЯ:\n" + prompt
-        )
-        # OpenCode 1.19.6 accepts the agent selector on the message payload.
-        # Some builds return an empty synchronous body with an explicit agent;
-        # in that case read the persisted session transcript as the fallback.
-        session_path = "/session/" + urllib.parse.quote(session_id, safe="")
-        result = oc_post(
-            session_path + "/message",
-            {"agent": TASK_AGENT, "parts": [{"type": "text", "text": instruction}]},
-        )
-        response = _extract_opencode_text(result)
-        if not response:
-            messages = oc(session_path + "/message?limit=20")
-            if isinstance(messages, list):
-                for item in reversed(messages):
-                    if not isinstance(item, dict):
-                        continue
-                    info = item.get("info", {})
-                    if isinstance(info, dict) and info.get("role") == "assistant":
-                        response = _extract_opencode_text(item)
-                        if response:
-                            break
-        if not response:
-            raise RuntimeError("OpenCode завершил запрос, но текстовый ответ не найден в истории сессии.")
-        full_response = route_text + "\n\nОТВЕТ LEAD (PLAN ONLY):\n" + response
-        TASK_STORE.update(task_id, status="DONE", response=full_response)
-        send(chat_id, f"🟢 Задача {task_id}: маршрутизация рассчитана, план Lead сохранён. Исполнение не запускалось.")
-        _send_long(chat_id, full_response)
-        send(chat_id, f"Полный ответ можно повторно получить: /task_result {task_id}")
+        service = build_task_service(message)
+        task_id = service.create_task(project_dir, prompt)
     except Exception as exc:
-        error = panel_error_detail(exc)
-        TASK_STORE.update(task_id, status="BLOCKED", error=error)
-        send(chat_id, f"🔴 Задача {task_id} заблокирована. Причина: {error}\nЗапись сохранена; смотри /tasks.")
+        send(chat_id, "🔴 Не удалось сохранить задачу. Причина: " + panel_error_detail(exc))
+        return
+    route_text = None
+    try:
+        route = build_route(prompt, runtime_models(), load_policy())
+        route_text = format_route(route)
+    except Exception:
+        route_text = None
+    if route_text:
+        send(chat_id, route_text)
+    else:
+        send(chat_id, "Предпросмотр маршрута недоступен: runtime не вернул данные о моделях.")
+    send(
+        chat_id,
+        f"🟡 Задача {task_id} сохранена в очередь (QUEUED).\n"
+        "Исполнение не запускалось: одобренный исполнитель/бэкенд не настроен.",
+    )
 
 
 def team_summary(tier: str) -> str:
@@ -411,18 +372,60 @@ def team_summary(tier: str) -> str:
     for index, role_id in enumerate(TEAM_TIER_ROLE_IDS[tier], 1):
         name, purpose, _minimum = TEAM_ROLES[role_id]
         lines.append(f"{index}. {name} — {purpose}")
-    lines.extend(["", "Важно: это каталог целевых ролей. Он не подтверждает, что все агенты OpenCode или маршруты моделей уже настроены.", "Текущий приём задач остаётся в режиме PLAN ONLY."])
+    lines.extend(["", "Важно: это каталог целевых ролей. Он не подтверждает, что все агенты runtime или маршруты моделей уже настроены.", "Текущий приём задач ставит их в очередь; исполнение не запускается."])
     return "\n".join(lines)[:3500]
 
 
-def _format_tasks(chat_id: int) -> str:
-    rows = TASK_STORE.list_for_chat(chat_id, 10)
+def _format_tasks(rows: list[dict[str, Any]]) -> str:
     if not rows:
         return "Сохранённых задач пока нет."
     lines = ["Последние задачи:"]
     for item in rows:
-        lines.append(f"• {item['task_id']} — {item['status']} — {item['created_at'][:19]}")
+        created = str(item.get("created_at") or "")[:19]
+        lines.append(f"• {item['task_id']} — {item['status']} — {created}")
     return "\n".join(lines)
+
+
+def _format_projects(chat_id: int) -> str:
+    try:
+        projects = HOST_ADAPTER_POLICY.list_projects()
+    except Exception as exc:
+        return "Не удалось прочитать реестр проектов: " + panel_error_detail(exc)
+    if not projects:
+        return "В реестре нет проектов."
+    current = ACTIVE_PROJECTS.get(chat_id)
+    lines = ["Проекты в реестре:"]
+    for item in projects:
+        marker = " ← выбран" if item["project_id"] == current else ""
+        worktree = "worktree: есть" if item.get("worktree_available") else "worktree: нет"
+        lines.append(
+            f"• {item['project_id']} — {item.get('display_name')} — "
+            f"{item.get('status')}/{item.get('verification_status')} — {worktree}{marker}"
+        )
+    lines.append("\nВыбор: /project <project_id>")
+    return "\n".join(lines)[:3500]
+
+
+def _select_project(chat_id: int, project_id: str) -> None:
+    if not project_id:
+        send(chat_id, "Формат: /project <project_id>")
+        return
+    try:
+        known = {item["project_id"]: item for item in HOST_ADAPTER_POLICY.list_projects()}
+    except Exception as exc:
+        send(chat_id, "Не удалось прочитать реестр проектов: " + panel_error_detail(exc))
+        return
+    meta = known.get(project_id)
+    project_dir = HOST_ADAPTER_POLICY.find_project_dir(project_id) if meta else None
+    if meta is None or project_dir is None or not meta.get("worktree_available"):
+        send(
+            chat_id,
+            f"Проект {project_id} не найден или не имеет доступного локального "
+            "worktree. Используй /projects.",
+        )
+        return
+    ACTIVE_PROJECTS[chat_id] = project_id
+    send(chat_id, f"✅ Выбран проект: {project_id} ({meta.get('display_name')}).")
 
 
 def handle(message: dict[str, Any]) -> None:
@@ -451,22 +454,32 @@ def handle(message: dict[str, Any]) -> None:
             sender_id = message["from"]["id"]
             send(chat_id, f"Доступ разрешён. user_id: {sender_id}\nchat_id: {chat_id}\nРоль: admin")
         elif command in ("/health", "/status"):
-            health = oc("/global/health")
-            projects = oc("/project")
-            sessions = oc("/session")
             try:
-                adapter = adapter_health()
-                adapter_state = "доступен" if adapter.get("adapter") == "ok" and adapter.get("opencode") == "ok" else "не готов"
-            except Exception:
-                adapter_state = "недоступен"
-            send(
-                chat_id,
-                "OpenCode доступен.\n"
-                f"Версия: {health.get('version', 'неизвестна')}\n"
-                f"Проекты: {len(projects) if isinstance(projects, list) else 'получены'}\n"
-                f"Сессии: {len(sessions) if isinstance(sessions, list) else 'получены'}\n"
-                f"Host Adapter: {adapter_state}",
-            )
+                health = runtime_health()
+                projects = runtime_projects()
+                sessions = runtime_sessions()
+            except Exception as exc:
+                send(
+                    chat_id,
+                    "Host Adapter / runtime недоступен. Причина: "
+                    + panel_error_detail(exc),
+                )
+            else:
+                runtime_ok = isinstance(health, dict) and bool(health)
+                version = (
+                    health.get("version", "неизвестна")
+                    if isinstance(health, dict)
+                    else "неизвестна"
+                )
+                send(
+                    chat_id,
+                    "Host Adapter / runtime: "
+                    + ("доступен через подписанные runtime-маршруты" if runtime_ok else "не готов")
+                    + "\n"
+                    f"Версия: {version}\n"
+                    f"Проекты: {len(projects) if isinstance(projects, list) else 'получены'}\n"
+                    f"Сессии: {len(sessions) if isinstance(sessions, list) else 'получены'}",
+                )
         elif command in ("/team", "/team3", "/team6", "/team9", "/team12"):
             tier = command.removeprefix("/team") or "12"
             send(chat_id, team_summary(tier))
@@ -479,16 +492,34 @@ def handle(message: dict[str, Any]) -> None:
             else:
                 send(chat_id, "Укажи код роли: " + ", ".join(TEAM_ROLES))
         elif command == "/models":
-            send(chat_id, model_summary(oc("/provider")))
+            send(chat_id, model_summary(runtime_models()))
         elif command == "/agents":
-            send(chat_id, agent_summary(oc("/agent")))
+            send(chat_id, agent_summary(runtime_agents()))
         elif command == "/sessions":
-            send(chat_id, session_summary(oc("/session")))
+            send(chat_id, session_summary(runtime_sessions()))
+        elif command == "/projects":
+            send(chat_id, _format_projects(chat_id))
+        elif command == "/project":
+            parts = text.split(maxsplit=1)
+            if len(parts) == 1:
+                current = ACTIVE_PROJECTS.get(chat_id)
+                send(
+                    chat_id,
+                    f"Текущий проект: {current}"
+                    if current
+                    else "Проект не выбран. Используй /project <project_id> (список: /projects).",
+                )
+            else:
+                _select_project(chat_id, parts[1].strip())
         elif command in ("/new_session", "/new-session"):
-            label = text.partition(" ")[2].strip()[:60] or "telegram-staging"
-            result = adapter_request("/sessions", {"project": "RUSTURISTO-C1", "label": label})
-            send(chat_id, "Тестовая сессия создана.\n"
-                 f"Проект: RUSTURISTO-C1\nID: {result.get('id', result.get('session_id', 'не получен'))}")
+            project_id = ACTIVE_PROJECTS.get(chat_id)
+            if not project_id:
+                send(chat_id, "Сначала выбери проект: /project <project_id> (список: /projects).")
+            else:
+                label = text.partition(" ")[2].strip()[:60] or "telegram"
+                result = adapter_request("/sessions", {"project": project_id, "label": label})
+                send(chat_id, "Тестовая сессия создана.\n"
+                     f"Проект: {project_id}\nID: {result.get('id', result.get('session_id', 'не получен'))}")
         elif command in ("/stage_explore", "/stage-explore"):
             parts = text.split()
             if len(parts) != 2:
@@ -532,18 +563,20 @@ def handle(message: dict[str, Any]) -> None:
         elif command == "/task":
             prompt = text.partition(" ")[2].strip()
             if prompt:
-                _submit_task(chat_id, message["from"]["id"], prompt)
+                _submit_task(message, prompt)
             else:
                 PANEL_INPUT.add(chat_id)
-                send(chat_id, "Опиши задачу следующим сообщением. Lead выполнит только анализ и планирование без изменений файлов.")
+                send(chat_id, "Опиши задачу следующим сообщением. Задача будет сохранена в очередь; исполнение не запускается.")
         elif command == "/tasks":
-            send(chat_id, _format_tasks(chat_id))
+            service = build_task_service(message)
+            send(chat_id, _format_tasks(service.list_tasks(chat_id, 10)))
         elif command == "/task_result":
             parts = text.split(maxsplit=1)
             if len(parts) != 2:
                 send(chat_id, "Формат: /task_result <task_id>")
             else:
-                item = TASK_STORE.get(parts[1], chat_id)
+                service = build_task_service(message)
+                item = service.get_task(parts[1], chat_id)
                 if not item:
                     send(chat_id, "Задача не найдена в истории этого чата.")
                 elif item.get("response"):
@@ -554,7 +587,7 @@ def handle(message: dict[str, Any]) -> None:
             if text.startswith("/"):
                 send(chat_id, "Неизвестная команда. Напиши /help")
             else:
-                _submit_task(chat_id, message["from"]["id"], text)
+                _submit_task(message, text)
     except Exception as exc:
         print("Command error:", type(exc).__name__, flush=True)
         try:
@@ -628,25 +661,25 @@ def _panel_render(screen: str, user_id: int, chat_id: int) -> tuple[str, list[li
                 [_panel_button("🧪 Проверка QA", user_id, chat_id, "open:qa")],
             ]
         elif screen == "st":
-            health = oc("/global/health")
-            sessions = oc("/session")
+            health = runtime_health()
+            sessions = runtime_sessions()
             version = health.get("version", "неизвестна") if isinstance(health, dict) else "неизвестна"
             rows = []
             title = ("📊 Статус системы\n\n"
-                     "OpenCode: 🟢 доступен\n"
+                     "Runtime: 🟢 доступен\n"
                      f"Версия: {version}\n"
                      f"Сессии: {len(sessions) if isinstance(sessions, list) else 'н/д'}\n"
                      "Telegram: 🟢 панель активна\n"
                      "Режим исполнения: 🔒 read-only")
         elif screen == "tm":
-            agents = oc("/agent")
-            providers = oc("/provider")
+            agents = runtime_agents()
+            providers = runtime_models()
             title = ("👥 Команда ИИ\n\nВыберите размер команды:"
                      "\n3 ИИ — ядро разработки и проверки"
                      "\n6 ИИ — исследования, дизайн и управление"
                      "\n9 ИИ — архитектура, DevOps и безопасность"
                      "\n12 ИИ — маркетинг, аналитика и контент"
-                     f"\n\nФактические агенты OpenCode: {len(agents) if isinstance(agents, list) else 'н/д'}"
+                     f"\n\nФактические агенты runtime: {len(agents) if isinstance(agents, list) else 'н/д'}"
                      "\n\n" + model_summary(providers)[:900])
             rows = [
                 [_panel_button("👥 Команда 3 ИИ", user_id, chat_id, "open:t3"),
@@ -665,7 +698,7 @@ def _panel_render(screen: str, user_id: int, chat_id: int) -> tuple[str, list[li
                      f"Входит в команду от {role[2]} ИИ.\n"
                      "Статус: описание роли; отдельный агент и маршрут модели требуют настройки.")
         elif screen == "ss":
-            sessions = oc("/session")
+            sessions = runtime_sessions()
             title = "🧵 Активные сессии\n\n" + session_summary(sessions)
         elif screen == "nw":
             PANEL_INPUT.add(chat_id)
@@ -674,24 +707,24 @@ def _panel_render(screen: str, user_id: int, chat_id: int) -> tuple[str, list[li
                      "Пока доступен только приём черновика: Host Adapter не предоставляет "
                      "разрешённый запуск изменяющего Coder.")
         elif screen == "ds":
-            agents = oc("/agent")
-            title = ("🎨 Дизайнер — конфигурация OpenCode\n\n"
+            agents = runtime_agents()
+            title = ("🎨 Дизайнер — конфигурация runtime\n\n"
                      + agent_detail_summary(agents, "designer")
-                     + "\n\nИсточник: OpenCode /agent. Это профиль агента, "
+                     + "\n\nИсточник: runtime /runtime-agents. Это профиль агента, "
                      "не отчёт о выполненных дизайн-задачах.")
         elif screen == "rp":
-            sessions = oc("/session")
+            sessions = runtime_sessions()
             title = ("📄 Отчёты и результаты\n\n"
-                     "Доступная фактическая активность OpenCode:\n"
+                     "Доступная фактическая активность runtime:\n"
                      + session_summary(sessions)
                      + "\n\nОтдельный источник формальных отчётов и артефактов "
                      "в текущей интеграции не подключён.")
         elif screen == "qa":
-            agents = oc("/agent")
-            sessions = oc("/session")
+            agents = runtime_agents()
+            sessions = runtime_sessions()
             title = ("🧪 Проверка QA — конфигурация и активность\n\n"
                      + agent_detail_summary(agents, "qa")
-                     + "\n\nПоследние сессии OpenCode (не помечены как QA-прогоны):\n"
+                     + "\n\nПоследние сессии runtime (не помечены как QA-прогоны):\n"
                      + session_summary(sessions)
                      + "\n\nВердикты и история QA-прогонов отдельным API "
                      "пока не предоставляются; новые проверки не запускаются.")
@@ -801,7 +834,7 @@ def _panel_handle_text(message: dict[str, Any]) -> bool:
         return False
     PANEL_INPUT.discard(chat_id)
     PANEL_DRAFTS[chat_id] = text[:6000]
-    _submit_task(chat_id, message["from"]["id"], PANEL_DRAFTS.pop(chat_id))
+    _submit_task(message, PANEL_DRAFTS.pop(chat_id))
     return True
 
 

@@ -14,5 +14,6 @@ Applies to every AI agent and automation operating in this repository.
 10. Ask approval before installs, permission changes, service restarts, deployments, publication, spending, deletion or irreversible operations.
 11. Do not claim tools, services, agents or automations are running without current evidence.
 12. Report changed paths, commit, tests, evidence, limitations and next action.
+13. For autonomous subagent teamwork (Lead → Coder → independent Reviewer), follow governance/SUBAGENT_ORCHESTRATION.md.
 
 If instructions conflict or evidence is insufficient, stop and mark HOLD rather than guessing.
