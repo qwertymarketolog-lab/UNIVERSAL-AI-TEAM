@@ -31,7 +31,7 @@ cp -p "$CONFIG" "$CONFIG.backup-uatmodelhub-$STAMP"
 echo "backup: $CONFIG.backup-uatmodelhub-$STAMP"
 
 # 2) Build the 46-entry `models` block from the canonical seed (full IDs).
-MODELS_JSON="$(jq -c '[.models[] | {key: (.provider + "/" + .model_id),
+MODELS_JSON="$(jq -c '[.models[] | select(.provider != "opencode") | {key: (.provider + "/" + .model_id),
   value: {name: ("UAT Hub · " + .provider + "/" + .model_id)}}] | from_entries' "$SEED")"
 if [ -z "$MODELS_JSON" ]; then
   echo "ERROR: could not build models block from seed" >&2
@@ -54,7 +54,7 @@ mv "$CONFIG.tmp" "$CONFIG"
 echo "provider uatmodelhub added/updated with $MODEL_COUNT declared models."
 
 echo
-echo "NEXT (manual, by owner):"
+echo "NOTE: OpenCode-hosted free models are intentionally NOT added to UAT Model Hub."\necho "Use scripts/restore-opencode-native-free-routing.sh for agents currently routed through the Hub."\necho\necho "NEXT (manual, by owner):"
 echo "  1) ensure the SAME UAT_MODEL_HUB_TOKEN is available to the OpenCode process"
 echo "  2) fully restart OpenCode"
 echo "  3) verify: opencode shows provider 'uatmodelhub' with 46 models"
