@@ -2,6 +2,8 @@ import { Plugin } from "@opencode/plugin"
 import { randomUUID } from "node:crypto"
 
 const ALLOWED_BUDGETS = new Set([30, 60, 90, 120])
+const ENV_BUDGET = Number(process.env.UAT_TASK_BUDGET_RUB ?? 30)
+const DEFAULT_BUDGET = ALLOWED_BUDGETS.has(ENV_BUDGET) ? ENV_BUDGET : 30
 
 export default Plugin.define({
   id: "uat-budget-context",
@@ -29,7 +31,7 @@ export default Plugin.define({
         sessionBudgets.set(event.sessionID, requestedBudget)
       }
 
-      const budget = sessionBudgets.get(event.sessionID) ?? 30
+      const budget = sessionBudgets.get(event.sessionID) ?? DEFAULT_BUDGET
       event.request.headers.set("x-uat-task-id", event.sessionID)
       event.request.headers.set("x-uat-request-id", randomUUID())
       event.request.headers.set("x-uat-budget-rub", String(budget))
