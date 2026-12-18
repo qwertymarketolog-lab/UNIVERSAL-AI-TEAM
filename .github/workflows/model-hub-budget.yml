@@ -11,6 +11,8 @@ on:
       - "integrations/model_hub/transport.py"
       - "integrations/model_hub/opencode_fallback.py"
       - "integrations/opencode/plugins/uat-budget-context.ts"
+      - "integrations/opencode/provider_policy.py"
+      - "scripts/inspect-beget-catalog.py"
       - "integrations/opencode/SIX_UAT_TEAMS.md"
       - "scripts/install-opencode-budget-plugin.py"
       - "scripts/apply-opencode-budget-fallback-agent.py"
@@ -50,7 +52,7 @@ jobs:
         with:
           python-version: "3.12"
       - name: Compile budget gateway and team installer
-        run: python -m py_compile integrations/model_hub/budget.py integrations/model_hub/gateway.py integrations/model_hub/server.py integrations/model_hub/transport.py integrations/model_hub/opencode_fallback.py scripts/apply-opencode-budget-fallback-agent.py scripts/install-opencode-budget-plugin.py scripts/install_uat_team_profiles.py
+        run: python -m py_compile integrations/model_hub/budget.py integrations/model_hub/gateway.py integrations/model_hub/server.py integrations/model_hub/transport.py integrations/model_hub/opencode_fallback.py scripts/apply-opencode-budget-fallback-agent.py scripts/install-opencode-budget-plugin.py scripts/install_uat_team_profiles.py scripts/inspect-beget-catalog.py
       - name: Run UAT team profile tests
         run: python -m unittest discover -s tests/opencode -p 'test_uat_team_profiles.py' -v
       - name: Run Model Hub tests
