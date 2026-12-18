@@ -56,9 +56,10 @@ python3 scripts/install-opencode-budget-plugin.py --apply
 The plugin is installed into `~/.config/opencode/plugins/`, where OpenCode
 loads global local plugins. It sends the current OpenCode session ID as the
 task ID, a unique request ID per model call, and the selected RUB budget as
-headers to the `uatmodelhub` provider. The lead model's request variant may
-supply `metadata.budget_rub`; the plugin carries that selection through the
-rest of the session. The default is 30 RUB.
+headers to the `uatmodelhub` provider. A model request may supply `metadata.budget_rub`; the plugin carries that
+selection through the rest of the session. Otherwise it reads
+`UAT_TASK_BUDGET_RUB` from the OpenCode process environment. The default is
+30 RUB.
 
 The server-side flags are deliberately separate:
 
