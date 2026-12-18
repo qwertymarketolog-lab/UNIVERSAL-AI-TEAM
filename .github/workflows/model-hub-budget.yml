@@ -14,7 +14,10 @@ on:
   pull_request:
     paths:
       - "integrations/model_hub/budget.py"
+      - "integrations/model_hub/gateway.py"
+      - "integrations/model_hub/server.py"
       - "tests/opencode/test_model_hub_budget.py"
+      - "tests/opencode/test_model_hub_gateway_budget.py"
       - ".github/workflows/model-hub-budget.yml"
 
 permissions:
