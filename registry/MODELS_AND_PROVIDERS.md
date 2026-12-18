@@ -112,3 +112,26 @@ The local inventory reports total Beget spend of 446.29 RUB and 2 of 25 API keys
 - Record verification timestamp, test type, result and source.
 - Never store API keys, bearer tokens or other authentication material here.
 - Back up configuration before any change; do not modify global OpenCode configuration without explicit approval.
+
+
+## AnyModel catalog snapshot — 2026-12-17
+
+Source: catalog supplied by the repository owner in the project conversation. This is not a live provider check.
+
+The owner-provided catalog describes one OpenAI-compatible API, one shared balance and a single USD price per 1 million tokens. Billing semantics (input/output split, cached tokens, reasoning tokens, minimum charges and other fees) have not been independently confirmed.
+
+| Candidate model | Listed price | Listed unit | Status |
+|---|---:|---|---|
+| DeepSeek V4.1 Flash | $0.0275 | per 1M tokens | CANDIDATE / UNVERIFIED |
+| GLM-5.3 Flash | $0.025 | per 1M tokens | CANDIDATE / UNVERIFIED |
+| GPT-6 Luna | $0.0375 | per 1M tokens | CANDIDATE / UNVERIFIED |
+| GPT-6.1 Sol | $0.10 | per 1M tokens | CANDIDATE / UNVERIFIED |
+| Claude Opus 5.5 | $0.30 | per 1M tokens | CANDIDATE / UNVERIFIED |
+
+Do not compare these values directly with Beget RUB input/output rates until AnyModel billing semantics and a timestamped FX source are recorded. Exact API model IDs, base URL, current prices, tool support, context limits, latency, balance and successful calls remain UNKNOWN until tested.
+
+Integration decision: evaluate AnyModel as a separate provider namespace. Keep Beget configuration and current routing unchanged. See:
+- `architecture/ANYMODEL_BEGET_COMPARISON.md`
+- `architecture/AI_PROVIDER_INTEGRATION_PLAN.md`
+- `architecture/PROVIDER_ROUTING_POLICY.md`
+- `tasks/PROVIDER_BENCHMARK.md`
