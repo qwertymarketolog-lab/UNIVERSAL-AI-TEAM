@@ -83,11 +83,11 @@ class WorkerTests(unittest.TestCase):
 
     def test_paid_or_non_opencode_model_is_rejected(self):
         with self.assertRaises(ValueError):
-            OpenCodeRunner("beget/paid-model", "lead", 60)
+            OpenCodeRunner("beget/paid-model", "uat-autonomous-lead", 60)
         with self.assertRaises(ValueError):
-            OpenCodeRunner("opencode/example-paid", "lead", 60)
+            OpenCodeRunner("opencode/example-paid", "uat-autonomous-lead", 60)
         self.assertEqual(
-            OpenCodeRunner("opencode/deepseek-v4.1-flash-free", "lead", 60).model,
+            OpenCodeRunner("opencode/deepseek-v4.1-flash-free", "uat-autonomous-lead", 60).model,
             "opencode/deepseek-v4.1-flash-free",
         )
 
