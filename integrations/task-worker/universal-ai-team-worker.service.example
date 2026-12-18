@@ -1,0 +1,27 @@
+# Template only. Replace every @PLACEHOLDER@ after reviewing the host account and paths.
+# Do not install or start this unit as part of a repository-only change.
+[Unit]
+Description=UNIVERSAL-AI-TEAM autonomous task worker
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=@WORKER_USER@
+Group=@WORKER_GROUP@
+WorkingDirectory=@REPO_ROOT@
+EnvironmentFile=@WORKER_ENV_FILE@
+ExecStart=/usr/bin/python3 @REPO_ROOT@/integrations/task-worker/worker.py
+Restart=on-failure
+RestartSec=10
+TimeoutStartSec=30
+TimeoutStopSec=7200
+KillSignal=SIGTERM
+KillMode=control-group
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+
+[Install]
+WantedBy=multi-user.target
