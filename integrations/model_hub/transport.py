@@ -72,7 +72,14 @@ def openai_chat_transport(adapter, payload, timeout_seconds):
     except GatewayError:
         raise
     except urllib.error.HTTPError as exc:
-        # Never return upstream response bodies: they may contain sensitive data.
+        # 402/429 are explicit provider quota/billing exhaustion signals. Never
+        # return upstream response bodies: they may contain sensitive data.
+        if exc.code in (402, 429):
+            raise GatewayError(
+                "upstream paid quota exhausted",
+                status_code=429,
+                code="upstream_quota_exhausted",
+            ) from exc
         raise GatewayError(
             f"upstream HTTP error ({exc.code})",
             status_code=502,
