@@ -40,6 +40,14 @@ class WorkerTests(unittest.TestCase):
             check=True, capture_output=True, timeout=10,
         )
 
+    def test_worker_heartbeat_is_visible_through_shared_task_store(self):
+        self.store.heartbeat("worker-a", "IDLE")
+        rows = self.tasks.list_worker_heartbeats()
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0]["worker_id"], "worker-a")
+        self.assertEqual(rows[0]["status"], "IDLE")
+        self.assertNotIn("token", rows[0])
+
     def test_claim_is_exclusive_between_workers(self):
         first = self.store.claim("worker-a", 90, 2)
         second = self.store.claim("worker-b", 90, 2)
