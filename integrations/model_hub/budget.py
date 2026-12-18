@@ -195,6 +195,9 @@ class TaskBudgetLedger:
                 if abs(reservation["actual_rub"] - actual) > 1e-9:
                     db.rollback()
                     raise BudgetError("reservation_already_settled_differently")
+            elif reservation["state"] != "RESERVED":
+                db.rollback()
+                raise BudgetError("reservation_not_active")
             else:
                 task_id = reservation["task_id"]
                 db.execute(
