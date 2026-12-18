@@ -94,8 +94,9 @@ def merge(config: dict[str, Any], models: dict[str, dict[str, str]]) -> tuple[di
         raise ValueError("provider.uatmodelhub.options must be an object")
     if options.get("baseURL") not in (None, BASE_URL):
         raise ValueError("provider.uatmodelhub has a different baseURL; refusing to overwrite")
-    if options.get("apiKey") not in (None, "{env:UAT_MODEL_HUB_TOKEN}"):
-        raise ValueError("provider.uatmodelhub has a custom apiKey reference; refusing to overwrite")
+    # Preserve an existing credential reference (for example a user-managed
+    # env var name). Never print, replace, or serialize it outside the config.
+    # Only supply the documented default when no apiKey is configured.
     provider.setdefault("npm", "@ai-sdk/openai-compatible")
     provider.setdefault("name", "UAT Model Hub")
     options.setdefault("baseURL", BASE_URL)
