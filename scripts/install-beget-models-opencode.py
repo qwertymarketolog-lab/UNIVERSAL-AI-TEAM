@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
-"""Safely merge declared Beget chat models into the user's OpenCode UAT Model Hub provider.
+"""Safely expose the complete external UAT catalog in OpenCode via Model Hub.
 
-Dry-run by default. This only exposes model IDs in OpenCode's picker; it does not
-enable paid inference or verify current upstream price/availability.
+The canonical 46-model roster includes 11 native OpenCode models, 32 Beget
+models and 3 AnyModel models. Native OpenCode models remain on OpenCode; all
+35 external models are exposed through the UAT Model Hub provider. Dry-run by
+default. This does not enable paid inference or verify price/availability.
 """
 from __future__ import annotations
 
@@ -35,19 +37,34 @@ def load_json(path: Path) -> dict[str, Any]:
 
 def build_models(seed: dict[str, Any]) -> dict[str, dict[str, str]]:
     rows = seed.get("models")
-    if not isinstance(rows, list):
+    if not isinstance(rows, list) or not rows:
         raise ValueError("catalog seed has no models array")
     result: dict[str, dict[str, str]] = {}
+    seen: set[str] = set()
+    providers = {"opencode", "beget", "anymodel"}
     for row in rows:
-        if not isinstance(row, dict) or row.get("provider") != "beget":
-            continue
+        if not isinstance(row, dict):
+            raise ValueError("catalog contains a non-object model entry")
+        provider = row.get("provider")
         model_id = row.get("model_id")
-        if not isinstance(model_id, str) or not model_id.strip() or "/" in model_id:
-            raise ValueError(f"invalid Beget model ID in catalog: {model_id!r}")
-        key = f"beget/{model_id}"
-        result[key] = {"name": f"Beget · {model_id}"}
-    if len(result) != 32:
-        raise ValueError(f"expected 32 declared Beget chat models, found {len(result)}")
+        if provider not in providers:
+            raise ValueError(f"unsupported provider in catalog: {provider!r}")
+        if not isinstance(model_id, str) or not model_id.strip() or model_id.strip() != model_id:
+            raise ValueError(f"invalid model ID in catalog: {model_id!r}")
+        full_id = f"{provider}/{model_id}"
+        if full_id in seen:
+            raise ValueError(f"duplicate model ID in catalog: {full_id}")
+        seen.add(full_id)
+        # Native OpenCode models are provided by OpenCode itself. Only external
+        # adapters belong in the UAT Model Hub provider namespace.
+        if provider == "opencode":
+            continue
+        label = "Beget" if provider == "beget" else "AnyModel"
+        result[full_id] = {"name": f"{label} · {model_id}"}
+    if len(seen) != 46 or sum(1 for x in seen if x.startswith("opencode/")) != 11:
+        raise ValueError(f"catalog roster mismatch: expected 46 total (11 native OpenCode), found {len(seen)}")
+    if len(result) != 35:
+        raise ValueError(f"expected 35 external models for UAT Model Hub, found {len(result)}")
     return result
 
 
@@ -132,7 +149,7 @@ def main() -> int:
         models = build_models(seed)
         updated, added = merge(config, models)
         already = len(models) - len(added)
-        print(f"DECLARED BEGET MODELS: {len(models)}")
+        print(f"DECLARED EXTERNAL MODELS: {len(models)} (32 Beget + 3 AnyModel)")
         print(f"ALREADY PRESENT: {already}")
         print(f"TO ADD: {len(added)}")
         for model_id in added:
