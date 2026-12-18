@@ -1,3 +1,4 @@
+import json
 import os
 import sqlite3
 import subprocess
@@ -124,6 +125,28 @@ class WorkerTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             prepare_task_worktree(str(project), self.task_id, (self.root,), worktrees)
         self.assertEqual((project / "owner-change.txt").read_text(encoding="utf-8"), "preserve")
+
+
+    def test_autonomous_profile_is_free_and_has_no_prompt_for_allowed_work(self):
+        profile_path = ROOT / "integrations" / "opencode" / "autonomous-worker-agent.jsonc.example"
+        source = "\n".join(
+            line for line in profile_path.read_text(encoding="utf-8").splitlines()
+            if not line.lstrip().startswith("//")
+        )
+        profile = json.loads(source)["agent"]
+        lead = profile["uat-autonomous-lead"]
+        self.assertTrue(lead["model"].startswith("opencode/"))
+        self.assertTrue(lead["model"].endswith("-free"))
+        self.assertEqual(lead["permission"]["edit"], "allow")
+        self.assertEqual(lead["permission"]["write"], "allow")
+        self.assertEqual(lead["permission"]["question"], "deny")
+        self.assertEqual(lead["permission"]["bash"]["*"], "deny")
+        self.assertEqual(lead["permission"]["task"]["uat-autonomous-coder"], "allow")
+        for role in ("uat-autonomous-architect", "uat-autonomous-build",
+                     "uat-autonomous-qa", "uat-autonomous-auditor"):
+            self.assertTrue(profile[role]["model"].endswith("-free"))
+            self.assertEqual(profile[role]["permission"]["edit"], "deny")
+            self.assertEqual(profile[role]["permission"]["write"], "deny")
 
     def test_worker_completes_task_using_injected_runner(self):
         project = self.root / "project"
