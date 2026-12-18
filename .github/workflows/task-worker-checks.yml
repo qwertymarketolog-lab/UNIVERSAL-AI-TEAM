@@ -1,0 +1,30 @@
+name: TASK-013 worker checks
+
+on:
+  push:
+    branches:
+      - feat/task-013-autonomous-worker
+  pull_request:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+jobs:
+  worker-and-telegram-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Worker unit tests
+        run: python -m unittest discover -s tests/task-worker -v
+      - name: Telegram task service regression tests
+        run: python -m unittest discover -s tests/telegram-bot -v
+      - name: Compile worker and diagnostic
+        run: python -m py_compile integrations/task-worker/worker.py scripts/uat-host-diagnostic.py
