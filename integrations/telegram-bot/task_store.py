@@ -174,6 +174,20 @@ class TaskStore:
             ).fetchall()
         return [dict(row) for row in rows]
 
+    def list_worker_heartbeats(self) -> list[dict[str, Any]]:
+        """Return safe worker status metadata; never exposes environment or credentials."""
+        with self._connect() as conn:
+            exists = conn.execute(
+                "SELECT 1 FROM sqlite_master WHERE type='table' AND name='worker_heartbeats'"
+            ).fetchone()
+            if exists is None:
+                return []
+            rows = conn.execute(
+                "SELECT worker_id,status,current_task_id,last_heartbeat "
+                "FROM worker_heartbeats ORDER BY last_heartbeat DESC LIMIT 20"
+            ).fetchall()
+        return [dict(row) for row in rows]
+
     def set_task_contract(self, task_id: str, chat_id: int, contract_json: str) -> None:
         with self._connect() as conn:
             conn.execute(
