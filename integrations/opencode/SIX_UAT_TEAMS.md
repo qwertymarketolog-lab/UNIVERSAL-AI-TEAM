@@ -52,6 +52,8 @@ The installer backs up the existing config, refuses agent-name collisions, prese
 
 ## Beget catalog and routing boundary
 
+The `UAT-BEGET-6` profile is currently declared but its `paid_models_enabled` switch is false; the team switch now enforces that flag even when a caller passes paid approval. It will be enabled only after live catalog, price, root-session budget, and no-charge routing checks pass.
+
 The OpenCode Dispatcher policy in `integrations/opencode/provider_policy.py` intentionally remains free-only: it admits verified-free OpenCode models and zero-priced AnyModel entries. It is not the paid Beget execution path. Paid Beget requests must go through the Model Hub gateway, which owns provider credentials, live catalog admission, explicit paid authorization, and the task budget. The default provider preference is therefore OpenCode only; selecting the BEGET profile is an explicit choice.
 
 Beget documents `GET https://api-llm.beget.com/v1/models` as the source of current model IDs and prices and warns that the catalog and prices can change. Do not treat the checked-in model roster or marketing-page prices as runtime billing evidence. To inspect the authenticated live catalog without sending an inference request or printing the API key, run:
