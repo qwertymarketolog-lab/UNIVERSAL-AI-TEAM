@@ -37,6 +37,23 @@ def redact(text: str) -> str:
     return value
 
 
+def classify_agent_result(output: str) -> tuple[str, str | None]:
+    """Accept success only when the agent returns the required explicit status line."""
+    first = next((line.strip() for line in output.splitlines() if line.strip()), "")
+    if not first.startswith("STATUS: "):
+        return "HOLD", "agent result is missing the required STATUS line"
+    value = first.removeprefix("STATUS: ").strip()
+    mapping = {
+        "DONE": ("DONE", None),
+        "FAILED": ("FAILED", "agent reported FAILED"),
+        "BLOCKED": ("BLOCKED", "agent reported BLOCKED"),
+        "HOLD": ("HOLD", "agent reported HOLD"),
+        "BLOCKED_QUOTA": ("HOLD", "agent reported BLOCKED_QUOTA; no paid fallback attempted"),
+        "CANCELLED": ("CANCELLED", "agent reported CANCELLED"),
+    }
+    return mapping.get(value, ("HOLD", "agent returned an unknown task status"))
+
+
 def utcnow() -> datetime:
     return datetime.now(timezone.utc)
 
@@ -384,13 +401,13 @@ class OpenCodeRunner:
             "Не обращайся к платным моделям и не переключай провайдера. Не устанавливай "
             "зависимости, не меняй системные настройки, не трогай секреты, не делай "
             "commit/push/merge/deploy. При блокировке или нехватке квоты остановись "
-            "и верни точный статус. Сохрани тестовые доказательства и перечисли изменения.\n\n"
+            "и верни точный статус. Сохрани тестовые доказательства и перечисли изменения. Первая строка ответа должна быть строго одной из: STATUS: DONE, STATUS: FAILED, STATUS: BLOCKED, STATUS: HOLD, STATUS: BLOCKED_QUOTA.\n\n"
             f"TASK_ID: {task['task_id']}\n"
             f"OWNER_REQUEST:\n{task['prompt']}"
         )
         command = [
             "opencode", "run", "--agent", self.agent, "--model", self.model,
-            "--format", "json", prompt,
+            prompt,
         ]
         process = subprocess.Popen(
             command, cwd=workspace, stdin=subprocess.DEVNULL,
@@ -475,7 +492,11 @@ class Worker:
                         check=True, capture_output=True, text=True, timeout=5,
                     ).stdout.strip()
                     report = f"WORKTREE: {workspace}\nBRANCH: {branch_name}\n\n{result}"
-                    self.store.finish(task["task_id"], self.worker_id, "DONE", response=report)
+                    result_status, result_error = classify_agent_result(result)
+                    self.store.finish(
+                        task["task_id"], self.worker_id, result_status,
+                        response=report, error=result_error,
+                    )
             except subprocess.TimeoutExpired:
                 self.store.retry_or_hold(
                     task["task_id"], self.worker_id, self.max_attempts,
