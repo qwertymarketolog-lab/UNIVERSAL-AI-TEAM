@@ -120,8 +120,8 @@ class WorkerStore:
                     last_heartbeat=excluded.last_heartbeat
             """, (worker_id, status, task_id, now))
             if task_id:
-                conn.execute("""
-                    cursor = conn.execute("""                UPDATE worker_leases SET lease_expires_at=?,updated_at=?
+                cursor = conn.execute("""
+                    UPDATE worker_leases SET lease_expires_at=?,updated_at=?
                     WHERE task_id=? AND worker_id=?
                 """, (iso(utcnow() + timedelta(seconds=lease_seconds)), now, task_id, worker_id))
                 if cursor.rowcount != 1:
@@ -259,9 +259,9 @@ class OpenCodeRunner:
             "Не обращайся к платным моделям и не переключай провайдера. Не устанавливай "
             "зависимости, не меняй системные настройки, не трогай секреты, не делай "
             "commit/push/merge/deploy. При блокировке или нехватке квоты остановись "
-            "и верни точный статус. Сохрани тестовые доказательства и перечисли изменения.\\n\\n"
-            f"TASK_ID: {task['task_id']}\\n"
-            f"OWNER_REQUEST:\\n{task['prompt']}"
+            "и верни точный статус. Сохрани тестовые доказательства и перечисли изменения.\n\n"
+            f"TASK_ID: {task['task_id']}\n"
+            f"OWNER_REQUEST:\n{task['prompt']}"
         )
         command = [
             "opencode", "run", "--agent", self.agent, "--model", self.model,
@@ -278,8 +278,6 @@ class OpenCodeRunner:
             try:
                 stdout, stderr = process.communicate(timeout=5)
                 break
-            except TaskCancelled:
-                self.store.finish(task["task_id"], self.worker_id, "CANCELLED")
             except subprocess.TimeoutExpired:
                 try:
                     heartbeat()
@@ -299,6 +297,7 @@ class OpenCodeRunner:
         if not output:
             raise RuntimeError("OpenCode returned an empty result")
         return redact(output[-12000:])
+
 
 
 class Worker:
