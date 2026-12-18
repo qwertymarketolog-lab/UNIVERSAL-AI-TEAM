@@ -28,7 +28,7 @@ def render_messages(messages: Any) -> str:
         if not isinstance(item, Mapping):
             raise OpenCodeFallbackError("fallback_message_invalid")
         role = item.get("role")
-        if role not in {"system", "user", "assistant"}:
+        if role not in {"system", "user", "assistant", "tool"}:
             raise OpenCodeFallbackError("fallback_role_not_supported")
         content = item.get("content")
         if isinstance(content, str):
