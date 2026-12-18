@@ -8,6 +8,7 @@ prices, missing task IDs, missing token limits, or missing usage fail closed.
 from __future__ import annotations
 
 import json
+from contextlib import closing
 import math
 import sqlite3
 import time
@@ -102,9 +103,10 @@ class TaskBudgetLedger:
     def __init__(self, path: str | Path, *, now=time.time) -> None:
         self.path = str(path)
         self._now = now
-        if self.path != ":memory:":
-            Path(self.path).parent.mkdir(parents=True, exist_ok=True)
-        with self._connect() as db:
+        if self.path == ":memory:":
+            raise BudgetError("persistent_budget_database_required")
+        Path(self.path).parent.mkdir(parents=True, exist_ok=True)
+        with closing(self._connect()) as db:
             db.executescript("""
                 CREATE TABLE IF NOT EXISTS task_budgets (
                     task_id TEXT PRIMARY KEY,
@@ -144,7 +146,7 @@ class TaskBudgetLedger:
         if amount <= 0:
             raise BudgetError("reservation_must_be_positive")
         now = float(self._now())
-        with self._connect() as db:
+        with closing(self._connect()) as db:
             db.execute("BEGIN IMMEDIATE")
             row = db.execute("SELECT * FROM task_budgets WHERE task_id=?", (task_id,)).fetchone()
             if row is None:
