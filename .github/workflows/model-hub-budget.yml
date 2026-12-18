@@ -7,6 +7,7 @@ on:
     paths:
       - "integrations/model_hub/budget.py"
       - "integrations/model_hub/gateway.py"
+      - "integrations/model_hub/server.py"
       - "tests/opencode/test_model_hub_budget.py"
       - "tests/opencode/test_model_hub_gateway_budget.py"
       - ".github/workflows/model-hub-budget.yml"
@@ -28,6 +29,6 @@ jobs:
         with:
           python-version: "3.12"
       - name: Compile budget gateway
-        run: python -m py_compile integrations/model_hub/budget.py integrations/model_hub/gateway.py
+        run: python -m py_compile integrations/model_hub/budget.py integrations/model_hub/gateway.py integrations/model_hub/server.py
       - name: Run budget tests
         run: python -m unittest discover -s tests/opencode -p 'test_model_hub*budget.py' -v
