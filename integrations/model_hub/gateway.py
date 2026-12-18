@@ -196,9 +196,15 @@ class OpenAICompatibleGateway:
             upstream = self._transport(
                 adapter, upstream_payload, self.timeout_seconds
             )
-        except GatewayError:
-            # The upstream may have accepted/billed the request before failing.
-            # Keep the reservation held; never refund an ambiguous outcome.
+        except GatewayError as exc:
+            if paid and exc.code == "upstream_quota_exhausted":
+                # Explicit 402/429 means the provider refused this request;
+                # release its reservation and switch only to the allowlisted free executor.
+                if reservation_id is not None:
+                    self.budget_ledger.release(reservation_id)
+                return self._fallback_to_free(payload, "upstream_quota_exhausted")
+            # Other upstream failures may have been accepted/billed; keep the
+            # reservation held and never retry on another paid model.
             raise
         except Exception as exc:  # noqa: BLE001 - bounded upstream capture
             raise GatewayError(f"upstream error: {type(exc).__name__}",
