@@ -40,6 +40,7 @@ Status: accepted direction with staged implementation. Items are not complete un
 - [ ] Run controlled tests only after explicit owner approval of each mutating capability.
 
 ## Phase 4 — Knowledge completeness and continuous maintenance
+- [ ] Implement TASK-008: continuous digital-company operating loop (daily orientation, durable state, checkpoint, event/schedule intake and bounded autonomy). See [architecture](../architecture/CONTINUOUS_DIGITAL_COMPANY.md).
 - [ ] Complete project-specific context packs and verified integration profiles.
 - [ ] Register every active project, repository, branch, worktree and environment.
 - [ ] Record project instructions, build/test commands and deployment boundaries.
