@@ -60,7 +60,7 @@ class OpenCodeCLIFallbackTests(unittest.TestCase):
         runner, _ = self.make_runner("")
         fallback = OpenCodeCLIFallback(allowed_models=frozenset({MODEL}), runner=runner)
         with self.assertRaises(OpenCodeFallbackError):
-            fallback({"messages": [{"role": "tool", "content": "x"}]}, MODEL)
+            fallback({"messages": [{"role": "function", "content": "x"}]}, MODEL)
 
     def test_nonzero_cli_exit_fails_closed(self):
         runner, _ = self.make_runner("", returncode=1)
