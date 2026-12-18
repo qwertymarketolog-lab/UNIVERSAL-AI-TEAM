@@ -28,4 +28,4 @@ jobs:
       - name: Compile budget ledger
         run: python -m py_compile integrations/model_hub/budget.py
       - name: Run budget tests
-        run: python -m unittest tests/opencode/test_model_hub_budget.py -v
+        run: python -m unittest discover -s tests/opencode -p 'test_model_hub_budget.py' -v
