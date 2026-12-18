@@ -2,8 +2,8 @@ import { Plugin } from "@opencode/plugin"
 import { randomUUID } from "node:crypto"
 
 const ALLOWED_BUDGETS = new Set([30, 60, 90, 120])
-const ENV_BUDGET = Number(process.env.UAT_TASK_BUDGET_RUB ?? 30)
-const DEFAULT_BUDGET = ALLOWED_BUDGETS.has(ENV_BUDGET) ? ENV_BUDGET : 30
+const ENV_BUDGET = Number(process.env.UAT_TASK_BUDGET_RUB ?? 60)
+const DEFAULT_BUDGET = ALLOWED_BUDGETS.has(ENV_BUDGET) ? ENV_BUDGET : 60
 const MAX_PARENT_DEPTH = 32
 
 export default Plugin.define({
