@@ -162,6 +162,46 @@ class RegistryCoreTests(unittest.TestCase):
         self.assertEqual(self.registry.get("mock.local").display_name, "Mock Integration")
         self.assertEqual(self.registry.get("mock.local").adapter_id, "adapter.mock")
 
+    def test_health_check_rejects_malformed_adapter_data_and_invalidates_stale_state(self):
+        class MalformedHealthAdapter(MockAdapter):
+            def __init__(self):
+                super().__init__()
+                self.response_data = {
+                    "health_state": "healthy",
+                    "connection_state": "connected",
+                }
+                self.calls = 0
+
+            def health_check(self, integration_id):
+                self.calls += 1
+                return OperationResult(
+                    "success", f"malformed-health-{self.calls}", data=self.response_data
+                )
+
+        adapter = MalformedHealthAdapter()
+        loader = AdapterLoader()
+        loader.register(adapter)
+        registry = IntegrationRegistry(self.store, loader)
+        registry.discover(adapter.adapter_id)
+        self.assertEqual(registry.health_check("mock.local").status, "success")
+        self.assertEqual(registry.get("mock.local").health_state, "healthy")
+
+        malformed_payloads = (
+            None,
+            [],
+            {"health_state": []},
+            {"connection_state": []},
+        )
+        for payload in malformed_payloads:
+            with self.subTest(payload=payload):
+                adapter.response_data = payload
+                result = registry.health_check("mock.local")
+                self.assertEqual(result.status, "error")
+                record = registry.get("mock.local")
+                self.assertEqual(record.health_state, "unknown")
+                self.assertEqual(record.connection_state, "unknown")
+                self.assertTrue(record.last_error)
+
     def test_duplicate_operation_id_does_not_commit_health_state(self):
         self.registry.discover("adapter.mock")
         self.store.record_operation(
