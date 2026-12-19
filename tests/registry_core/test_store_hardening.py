@@ -1,11 +1,11 @@
-import os
 import sqlite3
 import stat
 import tempfile
 import unittest
 from pathlib import Path
 
-from integrations.registry_core import RegistryStore
+from integrations.registry_core import IntegrationRecord, OperationResult, RegistryStore
+from integrations.registry_core.store import OperationIdConflictError
 
 
 class RegistryStoreHardeningTests(unittest.TestCase):
@@ -73,6 +73,28 @@ class RegistryStoreHardeningTests(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError, "unsupported registry schema version"):
                 RegistryStore(path)
 
+
+    def test_discovery_snapshot_rolls_back_when_journal_id_conflicts(self):
+        with tempfile.TemporaryDirectory() as temp:
+            store = RegistryStore(Path(temp) / "registry.sqlite3")
+            try:
+                store.record_operation(
+                    None, "seed", "test", OperationResult("success", "duplicate-discovery-id")
+                )
+                record = IntegrationRecord(
+                    id="new.record", type="application", display_name="New",
+                    adapter_id="adapter.mock", adapter_version="1.0.0",
+                )
+                with self.assertRaises(OperationIdConflictError):
+                    store.commit_discovery(
+                        "adapter.mock",
+                        [record],
+                        OperationResult("success", "duplicate-discovery-id"),
+                    )
+                self.assertIsNone(store.get("new.record"))
+                self.assertEqual(len(store.list_operations()), 1)
+            finally:
+                store.close()
 
 if __name__ == "__main__":
     unittest.main()
