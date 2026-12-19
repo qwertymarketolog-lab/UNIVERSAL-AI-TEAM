@@ -17,6 +17,7 @@
 | [prompts/UNIVERSAL_AGENT_INSTRUCTIONS.md](prompts/UNIVERSAL_AGENT_INSTRUCTIONS.md) | Common instructions for every connected AI bot |
 | [architecture/SYSTEM_ARCHITECTURE.md](architecture/SYSTEM_ARCHITECTURE.md) | System layers, data flow and security boundaries |
 | [integrations/](integrations/) | Onboarding contract and profiles for each AI runtime |
+| [integrations/UNIVERSAL_AI_LAB_REGISTRY_ADAPTER_CONTRACT.md](integrations/UNIVERSAL_AI_LAB_REGISTRY_ADAPTER_CONTRACT.md) | Independent dashboard, integration registry and adapter contract |
 | [integrations/opencode/](integrations/opencode/) | OpenCode 1.19.6 source findings, safe config examples and primary/subagent test protocol |
 | [registry/INTEGRATIONS.md](registry/INTEGRATIONS.md) | Status of connected runtimes and bots |
 | [AGENTS.md](AGENTS.md) | Mandatory repository-level agent instructions |

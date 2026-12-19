@@ -14,6 +14,7 @@ Status: accepted direction with staged implementation. Items are not complete un
 - [x] Inspect OpenCode 1.19.6 tagged source for global/project/configured instruction loading and shared primary/subagent prompt assembly.
 - [x] Add version-specific integration guide, non-applied config/bootstrap examples, and fresh-session/child-agent test protocol under integrations/opencode/.
 - [x] Record Telegram-first owner-interface decision (ADR-0010).
+- [x] Record independent UNIVERSAL AI LAB dashboard and adapter-registry architecture baseline (ADR-0011).
 
 ## Phase 1 — Host and Telegram read-only foundation
 - [ ] Recheck Kali host reachability and current bot source, process and service state.
@@ -49,6 +50,15 @@ Status: accepted direction with staged implementation. Items are not complete un
 - [ ] Create project runbook and ADR indexes.
 - [ ] Add freshness, owner, source and verification status to operational records.
 - [ ] Define scheduled inventory refresh with reviewable diffs, stale-evidence detection and periodic governance review.
+
+## Phase 5 — UNIVERSAL AI LAB dashboard and integration registry
+- [ ] Implement registry schemas, persistence, adapter loader, operation journal and state machine (M1).
+- [ ] Implement read-only discovery of installed applications, local runtimes and configured endpoints (M2).
+- [ ] Verify and implement first adapters for local model runtime, Hermes and OpenCode (M3).
+- [ ] Build one dashboard with Unified AI LAB, Benchmark + Agent Lab and AI Development Team presets (M4).
+- [ ] Add scoped permissions, approval flow, secret broker and isolated execution service (M5).
+- [ ] Integrate Code_zamery through a sandboxed benchmark adapter and evidence-backed result pipeline (M6).
+- [ ] Add MCP/tool registry, per-agent tool/model assignments and repository workflows (M7).
 
 ## Phone workflow decision
 
