@@ -1,6 +1,6 @@
 # TASK-010 — M2.1 Integration Registry Hardening
 
-- Status: IN_PROGRESS
+- Status: VERIFY — implementation complete; PR review pending
 - Priority: P1
 - Project ID: universal-ai-team
 - Repository: `qwertymarketolog-lab/UNIVERSAL-AI-TEAM`
@@ -37,13 +37,13 @@ Harden the M1 Integration Registry after M2 discovery integration. Correct healt
 - Approval expiry / constraints: This task and the paths above only; no merge or host/runtime operations.
 
 ## Acceptance criteria
-- [ ] Failed/invalid health checks do not leave a stale `healthy` state; an unverified result is `unknown`, not fabricated `unhealthy`.
-- [ ] Discovery records and its success journal entry commit atomically; validation/collision failure leaves no partial records.
-- [ ] Existing integration IDs cannot be overwritten by a different adapter, including through registration and discovery.
-- [ ] Read-only discovery emits `not_found` for allowlisted applications absent from PATH, without claiming they are uninstalled.
-- [ ] Persistent SQLite DB is mode 0600, uses WAL and busy timeout, and records schema version; unsupported future schema fails closed.
-- [ ] Focused registry and discovery tests pass in fresh CI on this branch head.
-- [ ] Existing M1/M2 behavior and read-only boundaries remain intact.
+- [x] Failed/invalid health checks do not leave a stale `healthy` state; an unverified result is `unknown`, not fabricated `unhealthy`.
+- [x] Discovery records and its success journal entry commit atomically; validation/collision failure leaves no partial records.
+- [x] Existing integration IDs cannot be overwritten by a different adapter, including through registration and discovery.
+- [x] Read-only discovery emits `not_found` for allowlisted applications absent from PATH, without claiming they are uninstalled.
+- [x] Persistent SQLite DB is mode 0600, uses WAL and busy timeout, and records schema version; unsupported future schema fails closed.
+- [x] Focused registry and discovery tests pass in fresh CI on this branch head.
+- [x] Existing M1/M2 behavior and read-only boundaries remain intact.
 
 ## Dependencies and risks
 - M2 branch commit `48abede09effda94745e6d29ab465b87abb9507b`.
@@ -63,10 +63,13 @@ Harden the M1 Integration Registry after M2 discovery integration. Correct healt
 | Evidence ID | Claim | Status | Source | Timestamp | Reference |
 |---|---|---|---|---|---|
 | WP2-BASE-01 | M2 branch and registry source inspected | VERIFIED | GitHub tree and file API | 2026-12-19 | `48abede09effda94745e6d29ab465b87abb9507b` |
+| WP2-CI-01 | Registry hardening tests and compileall pass on final branch head | VERIFIED | GitHub Actions run #50454800612 | 2026-12-19 06:32 UTC | https://github.com/qwertymarketolog-lab/UNIVERSAL-AI-TEAM/actions/runs/50454800612 |
+| WP2-CI-02 | Registry Core + SQLite: 20 tests pass | VERIFIED | GitHub Actions job 155680899381 | 2026-12-19 06:32 UTC | run #50454800612 |
+| WP2-CI-03 | Read-only Discovery: 9 tests pass | VERIFIED | GitHub Actions job 155680899127 | 2026-12-19 06:32 UTC | run #50454800612 |
 
 ## Verification
 - Commands/checks: `python -m unittest discover -s tests/registry_core -v`; `python -m unittest discover -s tests/discovery -v`; `python -m compileall -q integrations tests`
-- Exit codes: Pending
+- Exit codes: Registry tests 0; compileall 0; discovery tests 0
 - Environment: GitHub Actions, Python 3.12
 - Reviewer: Pending
 
@@ -74,9 +77,9 @@ Harden the M1 Integration Registry after M2 discovery integration. Correct healt
 - Revert the dedicated PR or individual commits. No database migration is destructive; schema version 0 is bootstrapped to 1 with `CREATE TABLE IF NOT EXISTS`.
 
 ## Final report
-- Result: IN_PROGRESS
-- Commit / PR: Pending
-- Changed paths: Pending
-- Tests: Pending
+- Result: VERIFY — implementation and focused CI complete; PR review pending
+- Commit / PR: `5fcdda26b9453cfd2656d659db0e2d3dee8b4404`; PR #15 https://github.com/qwertymarketolog-lab/UNIVERSAL-AI-TEAM/pull/15
+- Changed paths: `.github/workflows/m2.1-registry-hardening.yml`, `integrations/registry_core/`, `integrations/discovery/read_only.py`, `tests/registry_core/`, `tests/discovery/`, `tasks/ROADMAP.md`, this task record
+- Tests: Registry 20 PASS; Discovery 9 PASS; compileall PASS
 - Limitations: No local host/runtime verification.
 - Follow-up: Independent review before merging.
