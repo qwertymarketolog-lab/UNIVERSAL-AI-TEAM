@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import uuid
 from dataclasses import replace
-from typing import Any
+from typing import Any, Mapping
 
 from .adapter import AdapterLoader
 from .models import IntegrationRecord, OperationResult
