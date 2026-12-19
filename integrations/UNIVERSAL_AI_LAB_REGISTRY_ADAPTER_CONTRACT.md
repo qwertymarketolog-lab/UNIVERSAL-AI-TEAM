@@ -1,6 +1,6 @@
 # UNIVERSAL AI LAB — Integration Registry & Adapter Contract
 
-**Status:** proposed architecture baseline, draft 0.1  
+**Status:** normative adapter contract v1; aligned to M1/M2 implementation; pending PR #11 integration  
 **Operating principle:** local-first; cloud integrations are optional.  
 **Scope:** independent dashboard, applications, model runtimes/providers, models, tool servers, benchmark suites and project connectors.
 
@@ -125,11 +125,11 @@ The implemented result model is:
 class OperationResult:
     status: str
     operation_id: str
-    observed_at: str
-    data: Mapping[str, Any]
-    warnings: tuple[str, ...]
-    error: str | None
-    evidence_refs: tuple[str, ...]
+    observed_at: str = field(default_factory=utc_now)
+    data: Mapping[str, Any] = field(default_factory=dict)
+    warnings: tuple[str, ...] = field(default_factory=tuple)
+    error: str | None = None
+    evidence_refs: tuple[str, ...] = field(default_factory=tuple)
 ```
 
 The serialized envelope contains exactly these fields: `status`, `operation_id`, `observed_at`, `data`, `warnings`, `error`, `evidence_refs`. The model supplies defaults for optional observation data, warnings, error and evidence references. Allowed status values are `success | partial | error | unsupported | needs_approval`; an `error` result must include an error message. Adapter output is untrusted and must be validated before state is persisted.
@@ -154,6 +154,8 @@ Examples:
 - `permissions.read`, `permissions.configure`
 - `logs.read`, `metrics.read`
 - `projects.attach`, `tasks.submit`
+
+The identifiers below are a shared vocabulary/examples, not a claim that every operation is implemented in Registry Core v1. An adapter advertises only capabilities it currently supports; the v1 callable surface and future extension boundary are defined in Section 4.
 
 Each adapter documents version constraints, supported operations, required permissions and known limitations.
 
