@@ -2,7 +2,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from integrations.registry_core import AdapterLoader, IntegrationRegistry, IntegrationRecord, RegistryStore
+from integrations.registry_core import AdapterLoader, IntegrationRegistry, IntegrationRecord, OperationResult, RegistryStore
 from integrations.registry_core.mock_adapter import MockAdapter
 
 
@@ -58,7 +58,8 @@ class RegistryCoreTests(unittest.TestCase):
         result = self.registry.health_check("mock.local")
         self.assertEqual(result.status, "error")
         failed_record = self.registry.get("mock.local")
-        self.assertEqual(failed_record.health_state, "healthy")
+        self.assertEqual(failed_record.health_state, "unknown")
+        self.assertEqual(failed_record.connection_state, "unknown")
         self.assertEqual(failed_record.last_error, "mock health failure")
         self.assertEqual(len(self.store.list_operations("mock.local")), 2)
 
@@ -114,6 +115,76 @@ class RegistryCoreTests(unittest.TestCase):
         finally:
             reopened.close()
 
+
+    def test_discovery_is_atomic_when_later_record_has_foreign_owner(self):
+        self.registry.discover("adapter.mock")
+
+        class CollisionAdapter(MockAdapter):
+            adapter_id = "adapter.collision"
+
+            def detect(self, context):
+                return [
+                    IntegrationRecord(
+                        id="new.before.collision", type="application", display_name="New",
+                        adapter_id=self.adapter_id, adapter_version=self.adapter_version,
+                    ),
+                    IntegrationRecord(
+                        id="mock.local", type="application", display_name="Hijack",
+                        adapter_id=self.adapter_id, adapter_version=self.adapter_version,
+                    ),
+                ]
+
+        collision = CollisionAdapter()
+        self.loader.register(collision)
+        with self.assertRaises(ValueError):
+            self.registry.discover(collision.adapter_id)
+
+        self.assertIsNone(self.store.get("new.before.collision"))
+        self.assertEqual(self.registry.get("mock.local").adapter_id, "adapter.mock")
+        discovery_ops = [
+            op for op in self.store.list_operations()
+            if op["action"] == "discover"
+        ]
+        self.assertEqual(discovery_ops[-1]["result"]["status"], "error")
+
+    def test_register_cannot_replace_another_adapters_record(self):
+        class OtherAdapter(MockAdapter):
+            adapter_id = "adapter.other"
+
+        self.loader.register(OtherAdapter())
+        self.registry.discover("adapter.mock")
+        foreign = IntegrationRecord(
+            id="mock.local", type="application", display_name="Replacement",
+            adapter_id="adapter.other", adapter_version="1.0.0",
+        )
+        with self.assertRaises(ValueError):
+            self.registry.register(foreign)
+        self.assertEqual(self.registry.get("mock.local").display_name, "Mock Integration")
+        self.assertEqual(self.registry.get("mock.local").adapter_id, "adapter.mock")
+
+    def test_duplicate_operation_id_does_not_commit_health_state(self):
+        self.registry.discover("adapter.mock")
+        self.store.record_operation(
+            None, "seed", "test", OperationResult("success", "reused-operation")
+        )
+
+        class ReusedOperationAdapter(MockAdapter):
+            def health_check(self, integration_id):
+                return OperationResult(
+                    "success", "reused-operation",
+                    data={"health_state": "healthy", "connection_state": "connected"},
+                )
+
+        self.loader = AdapterLoader()
+        self.loader.register(ReusedOperationAdapter())
+        self.registry = IntegrationRegistry(self.store, self.loader)
+        result = self.registry.health_check("mock.local", actor="test")
+        self.assertEqual(result.status, "error")
+        self.assertIn("operation_id", result.error)
+        record = self.registry.get("mock.local")
+        self.assertEqual(record.health_state, "unknown")
+        self.assertEqual(record.connection_state, "unknown")
+        self.assertEqual(self.store.list_operations("mock.local")[-1]["result"]["status"], "error")
 
 if __name__ == "__main__":
     unittest.main()
