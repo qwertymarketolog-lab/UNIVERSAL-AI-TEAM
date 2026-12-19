@@ -7,6 +7,7 @@ on:
   pull_request:
     branches:
       - main
+      - feat/task-013-autonomous-worker
   workflow_dispatch:
 
 permissions:
