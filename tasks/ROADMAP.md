@@ -52,7 +52,7 @@ Status: accepted direction with staged implementation. Items are not complete un
 - [ ] Define scheduled inventory refresh with reviewable diffs, stale-evidence detection and periodic governance review.
 
 ## Phase 5 — UNIVERSAL AI LAB dashboard and integration registry
-- [ ] Implement registry schemas, persistence, adapter loader, operation journal and state machine (M1).
+- [x] Implement registry schemas, persistence, explicit adapter loader, operation journal and guarded state machine (M1; TASK-008; 11 focused tests passed).
 - [ ] Implement read-only discovery of installed applications, local runtimes and configured endpoints (M2).
 - [ ] Verify and implement first adapters for local model runtime, Hermes and OpenCode (M3).
 - [ ] Build one dashboard with Unified AI LAB, Benchmark + Agent Lab and AI Development Team presets (M4).
