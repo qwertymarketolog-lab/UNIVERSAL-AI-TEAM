@@ -65,51 +65,82 @@ Each integration has a stable ID and versioned record. Example:
 
 Required identity fields: `id`, `type`, `display_name`, `adapter_id`, `adapter_version`.
 
-State enums:
-- install: `not_installed | installing | installed | update_available | uninstalling | failed | unknown`
+State enums (Registry Core v1):
+- install: `not_found | not_installed | installing | installed | update_available | uninstalling | failed | unknown`
 - connection: `disconnected | connecting | connected | degraded | failed | unknown`
 - runtime: `stopped | starting | running | stopping | crashed | unknown`
 - health: `healthy | degraded | unhealthy | unknown`
 - origin: `local | remote | bundled | project`
 
-Unknown is a valid state. A process existing does not prove application health; a successful install does not prove connection; a successful connection does not prove model availability.
+`not_found` is a scoped discovery result: the resource was not found by the particular adapter lookup (for M2 application discovery, the executable was absent from the inspected PATH). It is not proof that the application is uninstalled from the host. `not_installed` is reserved for an authoritative installation-state check. Do not silently substitute one for the other.
+
+Unknown is a valid state. A process existing does not prove application health; a successful install does not prove connection; a successful connection does not prove model availability. Failed or malformed health observations must invalidate stale health/connection observations to `unknown`, not manufacture `unhealthy`.
 
 ## 4. Versioned adapter contract
 
-Adapters are independent of dashboard UI and global application state. They expose declared capabilities and structured operation results.
+Adapters are independent of dashboard UI and global application state. ADR-0011 requires versioned adapters, capability-driven controls, explicit unsupported states and auditable operations. The following is the **normative Python interface implemented by M1 Registry Core v1 and consumed by M2 discovery**. It supersedes the earlier draft signatures in this document.
 
-Python reference interface:
+The protocol is intentionally explicit and in-process for this initial slice. Adapter registration is allowlisted; the loader does not scan paths, dynamically import modules or execute arbitrary plugins.
 
 ```python
-from typing import Any, Protocol
+from typing import Any, Protocol, runtime_checkable
 
+from integrations.registry_core.models import IntegrationRecord, OperationResult
+
+
+@runtime_checkable
 class IntegrationAdapter(Protocol):
     adapter_id: str
     adapter_version: str
-    supported_types: set[str]
+    supported_types: frozenset[str]
 
-    def detect(self, context: dict[str, Any]) -> list[dict[str, Any]]: ...
+    def detect(self, context: dict[str, Any]) -> list[IntegrationRecord]: ...
     def inspect(self, integration_id: str) -> dict[str, Any]: ...
-    def validate_config(self, config: dict[str, Any]) -> dict[str, Any]: ...
-    def connect(self, integration_id: str, config: dict[str, Any]) -> dict[str, Any]: ...
-    def health_check(self, integration_id: str) -> dict[str, Any]: ...
-    def capabilities(self, integration_id: str) -> dict[str, Any]: ...
-    def start(self, integration_id: str, request: dict[str, Any]) -> dict[str, Any]: ...
-    def stop(self, integration_id: str, request: dict[str, Any]) -> dict[str, Any]: ...
-    def get_logs(self, integration_id: str, cursor: str | None = None) -> dict[str, Any]: ...
+    def validate_config(self, config: dict[str, Any]) -> OperationResult: ...
+    def connect(self, integration_id: str, config: dict[str, Any]) -> OperationResult: ...
+    def health_check(self, integration_id: str) -> OperationResult: ...
+    def capabilities(self, integration_id: str) -> tuple[str, ...]: ...
+    def start(self, integration_id: str) -> OperationResult: ...
+    def stop(self, integration_id: str) -> OperationResult: ...
+    def get_logs(
+        self, integration_id: str, cursor: str | None = None
+    ) -> dict[str, Any]: ...
 ```
 
-Optional operations are advertised only when supported:
-- `install`, `uninstall`, `update`
-- `discover_models`, `assign_model`
-- `list_tools`, `assign_tools`
-- `read_permissions`, `configure_permissions`
-- `metrics`, `attach_project`
+Interface rules:
+- `detect` returns validated `IntegrationRecord` objects, not unvalidated dictionaries.
+- `validate_config`, `connect`, `health_check`, `start` and `stop` return `OperationResult`.
+- `capabilities` returns a tuple of capability identifier strings.
+- `inspect` and `get_logs` return structured dictionaries. They are read/query results, not mutation-result envelopes.
+- `supported_types` is a `frozenset[str]`; adapter identity and version are non-empty strings.
+- All methods above are required by the v1 protocol/loader. If an operation is not supported, the adapter returns an explicit `OperationResult(status="unsupported", ...)` (or an explicit unsupported read result for `get_logs`); it must not emulate the operation through a shell fallback.
+- The adapter must advertise only capabilities it actually implements. A method being present in the protocol does not mean the capability is available.
 
-Every operation returns a structured envelope:
-`status, operation_id, observed_at, data, warnings, error, evidence_refs`.
+### OperationResult v1
 
-Allowed status values: `success | partial | error | unsupported | needs_approval`. A command being submitted is not success; the adapter must verify the resulting state. Unsupported actions are shown as unsupported, never emulated through an unsafe shell fallback.
+The implemented result model is:
+
+```python
+@dataclass(frozen=True, slots=True)
+class OperationResult:
+    status: str
+    operation_id: str
+    observed_at: str
+    data: Mapping[str, Any]
+    warnings: tuple[str, ...]
+    error: str | None
+    evidence_refs: tuple[str, ...]
+```
+
+The serialized envelope contains exactly these fields: `status`, `operation_id`, `observed_at`, `data`, `warnings`, `error`, `evidence_refs`. The model supplies defaults for optional observation data, warnings, error and evidence references. Allowed status values are `success | partial | error | unsupported | needs_approval`; an `error` result must include an error message. Adapter output is untrusted and must be validated before state is persisted.
+
+A submitted command is not success: the adapter must verify the resulting state. A failed, malformed or inconclusive health observation must not preserve stale healthy/connected claims; M2.1 resets health and connection to `unknown`.
+
+### Capability and extension rules
+
+M1 v1 has a fixed protocol surface. Future capabilities such as `install`, `uninstall`, `update`, `discover_models`, `assign_model`, `list_tools`, `assign_tools`, `read_permissions`, `configure_permissions`, `metrics` and `attach_project` are **future extension points**, not methods guaranteed by this v1 Protocol. They require a separately versioned interface/extension contract before implementation. Capability identifiers alone must never be treated as proof that a callable operation exists.
+
+M2's read-only discovery adapter advertises only `discovery.read`. Its configuration, connection, start and stop methods return `unsupported`; discovery does not install, authenticate, configure, start or stop applications. Its partial health result reports only the limits of discovery and is not proof of application health.
 
 ## 5. Capability identifiers
 
