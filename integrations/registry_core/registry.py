@@ -88,18 +88,27 @@ class IntegrationRegistry:
         record = self.get(integration_id)
         result = self._invoke(record, "health_check")
         if result.status in {"success", "partial"}:
-            health = result.data.get("health_state", "unknown")
-            connection = result.data.get("connection_state", "unknown")
-            if health not in {"healthy", "degraded", "unhealthy", "unknown"}:
+            # Adapter output is untrusted: validate its container and field types
+            # before using membership checks or persisting any reported state.
+            if not isinstance(result.data, Mapping):
                 result = self._error(
-                    result.operation_id, "adapter returned invalid health_state"
+                    result.operation_id, "adapter returned invalid health-check data"
                 )
-            elif connection not in {
-                "connected", "connecting", "disconnected", "degraded", "failed", "unknown"
-            }:
-                result = self._error(
-                    result.operation_id, "adapter returned invalid connection_state"
-                )
+            else:
+                health = result.data.get("health_state", "unknown")
+                connection = result.data.get("connection_state", "unknown")
+                if not isinstance(health, str) or health not in {
+                    "healthy", "degraded", "unhealthy", "unknown"
+                }:
+                    result = self._error(
+                        result.operation_id, "adapter returned invalid health_state"
+                    )
+                elif not isinstance(connection, str) or connection not in {
+                    "connected", "connecting", "disconnected", "degraded", "failed", "unknown"
+                }:
+                    result = self._error(
+                        result.operation_id, "adapter returned invalid connection_state"
+                    )
 
         if result.status in {"success", "partial"}:
             updated = replace(
