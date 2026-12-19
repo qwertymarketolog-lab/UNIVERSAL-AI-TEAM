@@ -1,4 +1,5 @@
 name: M2.1 Registry hardening
+# Focused checks for the M2.1 registry and read-only discovery contracts.
 
 on:
   push:
