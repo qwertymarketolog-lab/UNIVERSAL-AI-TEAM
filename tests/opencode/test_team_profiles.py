@@ -411,7 +411,7 @@ class FallbackTests(unittest.TestCase):
         self.assertIs(record.execution_authorized, False)
         self.assertIs(record.paid_inference_authorized, False)
 
-    def test_paid_profile_is_never_used_as_paid_fallback(self):
+    def test_paid_profile_uses_only_verified_free_fallback(self):
         runtime = {
             model: ModelRuntime(active=True, pricing_status="verified_free")
             for model in EXPECTED_PROFILES["PREMIUM"].values()
@@ -419,14 +419,18 @@ class FallbackTests(unittest.TestCase):
         decision = plan_fallback(
             "PREMIUM", "lead", "timeout", CONFIG, runtime, "attempt-premium",
         )
-        self.assertIs(decision["allowed"], False)
-        self.assertEqual(
-            decision["status"], "FALLBACK_DENIED_NO_SAME_PROFILE_FREE_MODEL"
+        self.assertIs(decision["allowed"], True)
+        self.assertEqual(decision["status"], "PLAN_ONLY")
+        self.assertEqual(decision["provider"], "opencode")
+        self.assertTrue(decision["fallback_model"].endswith("-free"))
+        self.assertIn(
+            decision["fallback_model"], EXPECTED_PROFILES["PREMIUM"].values()
         )
-        self.assertIsNone(decision["fallback_model"])
-        self.assertIsNone(decision["provider"])
-        self.assertIsNone(decision["record"].model)
+        self.assertEqual(decision["pricing_status"], "verified_free")
+        self.assertIs(decision["execution_authorized"], False)
+        self.assertIs(decision["paid_inference_authorized"], False)
         self.assertIs(decision["record"].execution_authorized, False)
+        self.assertIs(decision["record"].paid_inference_authorized, False)
         self.assertEqual(decision["attempt_id"], "attempt-premium")
         self.assertEqual(decision["record"].attempt_id, "attempt-premium")
 
