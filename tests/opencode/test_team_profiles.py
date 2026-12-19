@@ -55,7 +55,7 @@ EXPECTED_PROFILES = {
         "architect": "beget/claude-opus-5.5",
         "coder": "beget/qwen3-coder-next",
         "qa": "beget/glm-5.3",
-        "auditor": "beget/gemini-3.1-pro",
+        "auditor": "opencode/nemotron-3.5-lightning-free",
         "designer": "opencode/mimo-v2.6-flash-free",
         "build": "beget/deepseek-v4.1-flash-1017",
     },
@@ -64,7 +64,7 @@ EXPECTED_PROFILES = {
         "architect": "beget/glm-5.3",
         "coder": "beget/gemini-4-neon",
         "qa": "beget/qwen3-coder-next",
-        "auditor": "beget/claude-sonnet-5.5",
+        "auditor": "opencode/nemotron-3.5-lightning-free",
         "designer": "opencode/mimo-v2.6-flash-free",
         "build": "beget/deepseek-v4.1-flash-1017",
     },
@@ -73,7 +73,7 @@ EXPECTED_PROFILES = {
         "architect": "beget/gemini-3.1-pro",
         "coder": "beget/qwen3-coder-next",
         "qa": "beget/gpt-6.2-astra",
-        "auditor": "beget/claude-opus-5.5",
+        "auditor": "opencode/nemotron-3.5-lightning-free",
         "designer": "opencode/mimo-v2.6-flash-free",
         "build": "beget/deepseek-v4.1-flash-1017",
     },
@@ -82,7 +82,7 @@ EXPECTED_PROFILES = {
         "architect": "beget/claude-opus-5.5",
         "coder": "beget/gpt-6.2-sol",
         "qa": "beget/claude-sonnet-5.5",
-        "auditor": "beget/gemini-3.1-pro",
+        "auditor": "opencode/nemotron-3.5-lightning-free",
         "designer": "beget/claude-haiku-5.5",
         "build": "beget/deepseek-v4.1-flash-1017",
     },
@@ -411,7 +411,7 @@ class FallbackTests(unittest.TestCase):
         self.assertIs(record.execution_authorized, False)
         self.assertIs(record.paid_inference_authorized, False)
 
-    def test_paid_profile_is_never_used_as_paid_fallback(self):
+    def test_paid_profile_uses_only_verified_free_fallback(self):
         runtime = {
             model: ModelRuntime(active=True, pricing_status="verified_free")
             for model in EXPECTED_PROFILES["PREMIUM"].values()
@@ -419,14 +419,18 @@ class FallbackTests(unittest.TestCase):
         decision = plan_fallback(
             "PREMIUM", "lead", "timeout", CONFIG, runtime, "attempt-premium",
         )
-        self.assertIs(decision["allowed"], False)
-        self.assertEqual(
-            decision["status"], "FALLBACK_DENIED_NO_SAME_PROFILE_FREE_MODEL"
+        self.assertIs(decision["allowed"], True)
+        self.assertEqual(decision["status"], "PLAN_ONLY")
+        self.assertEqual(decision["provider"], "opencode")
+        self.assertTrue(decision["fallback_model"].endswith("-free"))
+        self.assertIn(
+            decision["fallback_model"], EXPECTED_PROFILES["PREMIUM"].values()
         )
-        self.assertIsNone(decision["fallback_model"])
-        self.assertIsNone(decision["provider"])
-        self.assertIsNone(decision["record"].model)
+        self.assertEqual(decision["pricing_status"], "verified_free")
+        self.assertIs(decision["execution_authorized"], False)
+        self.assertIs(decision["paid_inference_authorized"], False)
         self.assertIs(decision["record"].execution_authorized, False)
+        self.assertIs(decision["record"].paid_inference_authorized, False)
         self.assertEqual(decision["attempt_id"], "attempt-premium")
         self.assertEqual(decision["record"].attempt_id, "attempt-premium")
 

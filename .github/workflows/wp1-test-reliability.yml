@@ -1,0 +1,63 @@
+name: WP-1 test reliability
+
+on:
+  push:
+    branches:
+      - fix/wp1-test-reliability-ci-20261219
+  pull_request:
+    branches:
+      - main
+      - feat/task-013-autonomous-worker
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: wp1-test-reliability-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  memory-foundation:
+    name: Memory Foundation tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Run Memory Core, API and Context tests
+        run: python -m unittest discover -s tests -p 'test_memory_*.py' -v
+
+  team-profiles:
+    name: Team profile policy tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Validate routing configuration
+        run: python -m json.tool config/model-routing.json > /dev/null
+      - name: Run team profile and FREE-only policy tests
+        run: python -m unittest discover -s tests/opencode -p 'test_team_profiles.py' -v
+
+  dispatcher-regression:
+    name: Dispatcher regression tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Run Dispatcher tests
+        run: python -m unittest discover -s tests/opencode -p 'test_dispatcher.py' -v
