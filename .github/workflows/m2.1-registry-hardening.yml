@@ -1,0 +1,45 @@
+name: M2.1 Registry hardening
+# Focused checks for the M2.1 registry and read-only discovery contracts.
+
+on:
+  push:
+    branches:
+      - feat/m2.1-registry-hardening-20261219
+  pull_request:
+    branches:
+      - feat/m2-read-only-discovery-20261219
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: m2-1-registry-hardening-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  registry-core:
+    name: Registry core and SQLite hardening
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Run registry core tests
+        run: python -m unittest discover -s tests/registry_core -v
+      - name: Compile integrations and tests
+        run: python -m compileall -q integrations tests
+
+  read-only-discovery:
+    name: Read-only discovery contract tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Run discovery tests
+        run: python -m unittest discover -s tests/discovery -v

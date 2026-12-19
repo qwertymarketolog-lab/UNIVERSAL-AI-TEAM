@@ -54,6 +54,7 @@ Status: accepted direction with staged implementation. Items are not complete un
 ## Phase 5 — UNIVERSAL AI LAB dashboard and integration registry
 - [x] Implement registry schemas, persistence, explicit adapter loader, operation journal and guarded state machine (M1; TASK-008; 11 focused tests passed).
 - [x] Implement read-only discovery of installed applications, local runtimes and configured endpoints (M2 code; TASK-009; 18 isolated tests passed; live Kali inventory pending).
+- [x] Harden Registry after M2 (M2.1; TASK-010; PR #15; 20 Registry + 9 Discovery tests and compileall passed in CI).
 - [ ] Verify and implement first adapters for local model runtime, Hermes and OpenCode (M3).
 - [ ] Build one dashboard with Unified AI LAB, Benchmark + Agent Lab and AI Development Team presets (M4).
 - [ ] Add scoped permissions, approval flow, secret broker and isolated execution service (M5).

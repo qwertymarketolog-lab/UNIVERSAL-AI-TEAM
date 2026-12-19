@@ -6,7 +6,7 @@ from dataclasses import asdict, dataclass, field
 from datetime import datetime, timezone
 from typing import Any, Mapping
 
-INSTALL_STATES = frozenset({"not_installed", "installing", "installed", "update_available", "uninstalling", "failed", "unknown"})
+INSTALL_STATES = frozenset({"not_found", "not_installed", "installing", "installed", "update_available", "uninstalling", "failed", "unknown"})
 CONNECTION_STATES = frozenset({"disconnected", "connecting", "connected", "degraded", "failed", "unknown"})
 RUNTIME_STATES = frozenset({"stopped", "starting", "running", "stopping", "crashed", "unknown"})
 HEALTH_STATES = frozenset({"healthy", "degraded", "unhealthy", "unknown"})

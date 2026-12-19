@@ -4,7 +4,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from integrations.discovery.read_only import ReadOnlyDiscoveryAdapter, _json_endpoint_candidates, _safe_endpoint
+from integrations.discovery.read_only import APP_EXECUTABLES, ReadOnlyDiscoveryAdapter, _json_endpoint_candidates, _safe_endpoint
 
 
 class ReadOnlyDiscoveryTests(unittest.TestCase):
@@ -28,8 +28,9 @@ class ReadOnlyDiscoveryTests(unittest.TestCase):
             adapter = ReadOnlyDiscoveryAdapter(home=temp, path=temp)
             with patch("integrations.discovery.read_only._probe_loopback", return_value="unknown"):
                 found = adapter.detect({})
-            self.assertTrue(any(item.display_name == "Opencode" for item in found))
-            self.assertTrue(all(item.install_state == "installed" for item in found))
+            opencode = next(item for item in found if item.display_name == "Opencode")
+            self.assertEqual(opencode.install_state, "installed")
+            self.assertTrue(any(item.install_state == "not_found" for item in found))
 
     def test_reads_allowlisted_json_config_and_records_endpoint_without_secret(self):
         with tempfile.TemporaryDirectory() as temp:
@@ -55,6 +56,34 @@ class ReadOnlyDiscoveryTests(unittest.TestCase):
         from integrations.discovery.read_only import _probe_loopback
         self.assertEqual(_probe_loopback("https://api.example/v1"), "unknown")
 
+
+    def test_known_applications_absent_from_path_are_not_found_not_uninstalled(self):
+        with tempfile.TemporaryDirectory() as temp:
+            adapter = ReadOnlyDiscoveryAdapter(home=temp, path="")
+            with patch("integrations.discovery.read_only._probe_loopback", return_value="unknown"):
+                found = adapter.detect({})
+            app_records = [item for item in found if item.type == "application"]
+            self.assertEqual(len(app_records), len(APP_EXECUTABLES))
+            self.assertTrue(all(item.install_state == "not_found" for item in app_records))
+            self.assertTrue(all("discovery.read" in item.capabilities for item in app_records))
+
+    def test_previously_found_application_transitions_to_not_found(self):
+        with tempfile.TemporaryDirectory() as temp:
+            binary = Path(temp) / "opencode"
+            binary.write_text("placeholder")
+            binary.chmod(0o755)
+            adapter = ReadOnlyDiscoveryAdapter(home=temp, path=temp)
+            with patch("integrations.discovery.read_only._probe_loopback", return_value="unknown"):
+                first = adapter.detect({})
+            first_opencode = next(item for item in first if item.display_name == "Opencode")
+            self.assertEqual(first_opencode.install_state, "installed")
+
+            adapter.path = ""
+            with patch("integrations.discovery.read_only._probe_loopback", return_value="unknown"):
+                second = adapter.detect({})
+            second_opencode = next(item for item in second if item.display_name == "Opencode")
+            self.assertEqual(second_opencode.id, first_opencode.id)
+            self.assertEqual(second_opencode.install_state, "not_found")
 
 if __name__ == "__main__":
     unittest.main()
