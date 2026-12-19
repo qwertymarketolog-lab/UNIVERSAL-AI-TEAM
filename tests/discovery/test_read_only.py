@@ -67,5 +67,23 @@ class ReadOnlyDiscoveryTests(unittest.TestCase):
             self.assertTrue(all(item.install_state == "not_found" for item in app_records))
             self.assertTrue(all("discovery.read" in item.capabilities for item in app_records))
 
+    def test_previously_found_application_transitions_to_not_found(self):
+        with tempfile.TemporaryDirectory() as temp:
+            binary = Path(temp) / "opencode"
+            binary.write_text("placeholder")
+            binary.chmod(0o755)
+            adapter = ReadOnlyDiscoveryAdapter(home=temp, path=temp)
+            with patch("integrations.discovery.read_only._probe_loopback", return_value="unknown"):
+                first = adapter.detect({})
+            first_opencode = next(item for item in first if item.display_name == "Opencode")
+            self.assertEqual(first_opencode.install_state, "installed")
+
+            adapter.path = ""
+            with patch("integrations.discovery.read_only._probe_loopback", return_value="unknown"):
+                second = adapter.detect({})
+            second_opencode = next(item for item in second if item.display_name == "Opencode")
+            self.assertEqual(second_opencode.id, first_opencode.id)
+            self.assertEqual(second_opencode.install_state, "not_found")
+
 if __name__ == "__main__":
     unittest.main()
