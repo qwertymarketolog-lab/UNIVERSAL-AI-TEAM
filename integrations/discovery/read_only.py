@@ -137,16 +137,19 @@ class ReadOnlyDiscoveryAdapter:
 
         records: dict[str, IntegrationRecord] = {}
         for app_id, names in APP_EXECUTABLES.items():
+            located = None
             for executable in names:
                 located = shutil.which(executable, path=self.path)
                 if located:
-                    record = IntegrationRecord(
-                        id=_stable_id("app", app_id), type="application", display_name=app_id.replace("_", " ").title(),
-                        adapter_id=self.adapter_id, adapter_version=self.adapter_version,
-                        install_state="installed", origin="local", capabilities=("discovery.read",), last_check_at=utc_now(),
-                    )
-                    records[record.id] = record
                     break
+            record = IntegrationRecord(
+                id=_stable_id("app", app_id), type="application",
+                display_name=app_id.replace("_", " ").title(),
+                adapter_id=self.adapter_id, adapter_version=self.adapter_version,
+                install_state="installed" if located else "not_found",
+                origin="local", capabilities=("discovery.read",), last_check_at=utc_now(),
+            )
+            records[record.id] = record
 
         for runtime_id, endpoint, protocol in LOCAL_PROBES:
             state = _probe_loopback(endpoint)
