@@ -8,7 +8,7 @@ from typing import Any
 
 from .adapter import AdapterLoader
 from .models import IntegrationRecord, OperationResult
-from .store import RegistryStore
+from .store import OperationIdConflictError, RegistryStore
 
 
 class IntegrationRegistry:
@@ -22,33 +22,52 @@ class IntegrationRegistry:
             raise ValueError(f"adapter {record.adapter_id} does not support type {record.type}")
         if record.adapter_version != adapter.adapter_version:
             raise ValueError("record adapter_version does not match registered adapter")
+        # RegistryStore enforces stable ownership for an existing integration ID.
         self.store.upsert(record)
         return record
 
-    def discover(self, adapter_id: str, context: dict[str, Any] | None = None) -> tuple[IntegrationRecord, ...]:
+    def discover(
+        self, adapter_id: str, context: dict[str, Any] | None = None
+    ) -> tuple[IntegrationRecord, ...]:
         adapter = self.adapters.get(adapter_id)
         operation_id = self._new_id()
         try:
             discovered = adapter.detect(dict(context or {}))
+            if not isinstance(discovered, (list, tuple)):
+                raise TypeError("adapter detect must return a list or tuple of IntegrationRecord")
+            accepted: list[IntegrationRecord] = []
+            seen_ids: set[str] = set()
+            for record in discovered:
+                if not isinstance(record, IntegrationRecord):
+                    raise TypeError("adapter detect returned a non-IntegrationRecord value")
+                if record.adapter_id != adapter_id:
+                    raise ValueError("adapter returned a record owned by a different adapter")
+                if record.type not in adapter.supported_types:
+                    raise ValueError(
+                        f"adapter returned unsupported resource type: {record.type}"
+                    )
+                if record.adapter_version != adapter.adapter_version:
+                    raise ValueError("discovered record adapter_version mismatch")
+                if record.id in seen_ids:
+                    raise ValueError(f"adapter returned duplicate integration ID: {record.id}")
+                seen_ids.add(record.id)
+                accepted.append(record)
+
+            result = OperationResult(
+                "success",
+                operation_id,
+                data={
+                    "adapter_id": adapter_id,
+                    "discovered_ids": [record.id for record in accepted],
+                },
+            )
+            # Snapshot records and the success journal row are one SQLite transaction.
+            self.store.commit_discovery(adapter_id, accepted, result)
+            return tuple(accepted)
         except Exception as exc:
-            result = self._error(operation_id, f"{type(exc).__name__}: {exc}")
-            self.store.record_operation(None, "discover", "system", result)
+            error = self._error(self._new_id(), f"{type(exc).__name__}: {exc}")
+            self.store.record_operation(None, "discover", "system", error)
             raise
-        accepted: list[IntegrationRecord] = []
-        for record in discovered:
-            if record.adapter_id != adapter_id:
-                raise ValueError("adapter returned a record owned by a different adapter")
-            if record.type not in adapter.supported_types:
-                raise ValueError(f"adapter returned unsupported resource type: {record.type}")
-            if record.adapter_version != adapter.adapter_version:
-                raise ValueError("discovered record adapter_version mismatch")
-            self.store.upsert(record)
-            accepted.append(record)
-        self.store.record_operation(
-            None, "discover", "system",
-            OperationResult("success", operation_id, data={"adapter_id": adapter_id, "discovered_ids": [r.id for r in accepted]}),
-        )
-        return tuple(accepted)
 
     def get(self, integration_id: str) -> IntegrationRecord:
         record = self.store.get(integration_id)
@@ -63,57 +82,123 @@ class IntegrationRegistry:
         record = self.get(integration_id)
         return self.adapters.get(record.adapter_id).inspect(integration_id)
 
-    def health_check(self, integration_id: str, actor: str = "system") -> OperationResult:
+    def health_check(
+        self, integration_id: str, actor: str = "system"
+    ) -> OperationResult:
         record = self.get(integration_id)
         result = self._invoke(record, "health_check")
         if result.status in {"success", "partial"}:
             health = result.data.get("health_state", "unknown")
-            connection = result.data.get("connection_state", record.connection_state)
+            connection = result.data.get("connection_state", "unknown")
             if health not in {"healthy", "degraded", "unhealthy", "unknown"}:
-                result = self._error(result.operation_id, "adapter returned invalid health_state")
-            elif connection not in {"connected", "connecting", "disconnected", "degraded", "failed", "unknown"}:
-                result = self._error(result.operation_id, "adapter returned invalid connection_state")
-            else:
-                self.store.upsert(replace(record, health_state=health, connection_state=connection,
-                                          last_check_at=result.observed_at, last_error=result.error))
+                result = self._error(
+                    result.operation_id, "adapter returned invalid health_state"
+                )
+            elif connection not in {
+                "connected", "connecting", "disconnected", "degraded", "failed", "unknown"
+            }:
+                result = self._error(
+                    result.operation_id, "adapter returned invalid connection_state"
+                )
+
+        if result.status in {"success", "partial"}:
+            updated = replace(
+                record,
+                health_state=result.data.get("health_state", "unknown"),
+                connection_state=result.data.get("connection_state", "unknown"),
+                last_check_at=result.observed_at,
+                last_error=result.error,
+            )
         else:
-            self.store.upsert(replace(record, last_check_at=result.observed_at, last_error=result.error or result.status))
-        self.store.record_operation(integration_id, "health_check", actor, result)
-        return result
+            # A failed check is not proof that the integration is unhealthy.
+            # It invalidates the prior observation and returns health to UNKNOWN.
+            updated = replace(
+                record,
+                health_state="unknown",
+                connection_state="unknown",
+                last_check_at=result.observed_at,
+                last_error=result.error or result.status,
+            )
+        return self._commit_operation(
+            record, updated, "health_check", actor, result
+        )
 
     def start(self, integration_id: str, actor: str = "system") -> OperationResult:
         record = self.get(integration_id)
         if record.runtime_state != "stopped":
-            result = self._error(self._new_id(), f"start requires stopped state; observed {record.runtime_state}")
+            result = self._error(
+                self._new_id(),
+                f"start requires stopped state; observed {record.runtime_state}",
+            )
         elif "lifecycle.start" not in record.capabilities:
-            result = OperationResult("unsupported", self._new_id(), error="adapter did not advertise lifecycle.start")
+            result = OperationResult(
+                "unsupported", self._new_id(),
+                error="adapter did not advertise lifecycle.start",
+            )
         else:
             result = self._invoke(record, "start")
             if result.status == "success" and result.data.get("running") is True:
-                self.store.upsert(replace(record, runtime_state="running", last_error=None))
-            elif result.status == "success":
-                result = self._error(result.operation_id, "adapter did not verify running state")
-        if result.status != "success":
-            self.store.upsert(replace(record, last_error=result.error or result.status))
-        self.store.record_operation(integration_id, "start", actor, result)
-        return result
+                updated = replace(record, runtime_state="running", last_error=None)
+                return self._commit_operation(record, updated, "start", actor, result)
+            if result.status == "success":
+                result = self._error(
+                    result.operation_id, "adapter did not verify running state"
+                )
+        updated = replace(record, last_error=result.error or result.status)
+        return self._commit_operation(record, updated, "start", actor, result)
 
     def stop(self, integration_id: str, actor: str = "system") -> OperationResult:
         record = self.get(integration_id)
         if record.runtime_state != "running":
-            result = self._error(self._new_id(), f"stop requires running state; observed {record.runtime_state}")
+            result = self._error(
+                self._new_id(),
+                f"stop requires running state; observed {record.runtime_state}",
+            )
         elif "lifecycle.stop" not in record.capabilities:
-            result = OperationResult("unsupported", self._new_id(), error="adapter did not advertise lifecycle.stop")
+            result = OperationResult(
+                "unsupported", self._new_id(),
+                error="adapter did not advertise lifecycle.stop",
+            )
         else:
             result = self._invoke(record, "stop")
             if result.status == "success" and result.data.get("running") is False:
-                self.store.upsert(replace(record, runtime_state="stopped", last_error=None))
-            elif result.status == "success":
-                result = self._error(result.operation_id, "adapter did not verify stopped state")
-        if result.status != "success":
-            self.store.upsert(replace(record, last_error=result.error or result.status))
-        self.store.record_operation(integration_id, "stop", actor, result)
-        return result
+                updated = replace(record, runtime_state="stopped", last_error=None)
+                return self._commit_operation(record, updated, "stop", actor, result)
+            if result.status == "success":
+                result = self._error(
+                    result.operation_id, "adapter did not verify stopped state"
+                )
+        updated = replace(record, last_error=result.error or result.status)
+        return self._commit_operation(record, updated, "stop", actor, result)
+
+    def _commit_operation(
+        self,
+        original: IntegrationRecord,
+        updated: IntegrationRecord,
+        action: str,
+        actor: str,
+        result: OperationResult,
+    ) -> OperationResult:
+        try:
+            self.store.upsert_and_record_operation(updated, action, actor, result)
+            return result
+        except OperationIdConflictError:
+            # Never apply a state transition when the adapter reuses a journal ID.
+            conflict = self._error(
+                self._new_id(), "adapter returned an operation_id that was already recorded"
+            )
+            if action == "health_check":
+                fallback = replace(
+                    original,
+                    health_state="unknown",
+                    connection_state="unknown",
+                    last_check_at=conflict.observed_at,
+                    last_error=conflict.error,
+                )
+            else:
+                fallback = replace(original, last_error=conflict.error)
+            self.store.upsert_and_record_operation(fallback, action, actor, conflict)
+            return conflict
 
     def _invoke(self, record: IntegrationRecord, method: str) -> OperationResult:
         adapter = self.adapters.get(record.adapter_id)
